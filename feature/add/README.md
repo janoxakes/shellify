@@ -29,7 +29,7 @@ class AddViewModel(
 
 | Responsibility | Detail |
 |---|---|
-| URL analysis | `analyzeUrl(url)` → launches coroutine → calls `PwaAnalyzer.analyze(url)` → emits `PwaManifest` |
+| URL analysis | `analyzeUrl(url)` → launches coroutine → calls `PwaAnalyzer.analyze(url)` → emits `PwaManifest`; plain HTTP is accepted for IP addresses and `.onion` hosts |
 | Form state | `StateFlow<AddUiState>` holding name, iconUrl, themeColor, bgColor, engineType |
 | Pre-fill | On manifest result: auto-populates all fields; user edits are applied on top |
 | Edit mode | If `webAppId != null` on init: calls `GetWebAppById` and pre-fills from existing `WebApp` |

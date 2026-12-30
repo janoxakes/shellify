@@ -36,8 +36,14 @@ class ParseWebLinkUseCaseTest {
         assertValid("https://example.com/a:b", "example.com/a:b")
         assertValid("https://example.com:8080/x", "example.com:8080/x")
         assertValid("https://localhost:3000", "localhost:3000")
-        assertValid("https://192.168.1.5:3000", "192.168.1.5:3000")
         assertValid("https://example.com?next=http://other.com", "example.com?next=http://other.com")
+    }
+
+    @Test
+    fun `IP addresses use http when no scheme is given`() {
+        assertValid("http://192.168.1.5:3000", "192.168.1.5:3000")
+        assertValid("http://[::1]:3000/", "[::1]:3000/")
+        assertValid("http://192.168.1.5/path", "http://192.168.1.5/path")
     }
 
     @Test

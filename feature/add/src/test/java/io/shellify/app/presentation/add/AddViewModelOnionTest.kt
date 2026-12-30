@@ -2,6 +2,7 @@ package io.shellify.app.presentation.add
 
 import android.content.Context
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.shellify.app.core.engine.GeckoEngineManager
@@ -126,6 +127,33 @@ class AddViewModelOnionTest {
         advanceUntilIdle()
 
         assertNotNull("http non-onion must set urlError", vm.uiState.value.urlError)
+    }
+
+    @Test
+    fun `http IP address is accepted`() = runTest {
+        val vm = newVm()
+        vm.setName("Local service")
+        vm.setUrl("http://192.168.1.5:8080")
+        advanceUntilIdle()
+
+        vm.save()
+        advanceUntilIdle()
+
+        assertNull("HTTP IP address must be accepted", vm.uiState.value.urlError)
+    }
+
+    @Test
+    fun `bare IP address is normalized to http`() = runTest {
+        val vm = newVm()
+        vm.setName("Local service")
+        vm.setUrl("192.168.1.5:8080")
+        advanceUntilIdle()
+
+        vm.save()
+        advanceUntilIdle()
+
+        assertNull("Bare IP address must be accepted", vm.uiState.value.urlError)
+        coVerify { saveWebApp(match { it.url == "http://192.168.1.5:8080" }) }
     }
 
     /**

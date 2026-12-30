@@ -1,5 +1,6 @@
 package io.shellify.app.domain.usecase
 
+import io.shellify.app.domain.model.IpAddress
 import io.shellify.app.domain.model.WebLinkResult
 
 /**
@@ -38,8 +39,12 @@ class ParseWebLinkUseCase {
         // A single word is far more likely a search term than an intranet host.
         val isAddress = '.' in host || host.startsWith('[') || host.equals(LOCALHOST, ignoreCase = true)
         if (!isAddress) return null
-        // Onion services rarely offer HTTPS and Tor already encrypts the route. Same rule as the Add form.
-        val scheme = if (host.endsWith(ONION_SUFFIX, ignoreCase = true)) "http" else "https"
+        // Onion services use Tor encryption; IP literals are often local services without HTTPS.
+        val scheme = if (host.endsWith(ONION_SUFFIX, ignoreCase = true) || IpAddress.isIpAddress(host)) {
+            "http"
+        } else {
+            "https"
+        }
         return "$scheme://$text"
     }
 

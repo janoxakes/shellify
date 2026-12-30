@@ -23,6 +23,7 @@ Every other module depends on `core:domain`, either to consume its models or to 
 | `WebApp` | Primary entity: `name`, `url`, `isolationId` (UUID), fullscreen flags, ad-block settings, translation config, `LockType`, `UserAgentMode`, theme colors, `EngineType` |
 | `PwaManifest` | Parsed PWA manifest: icon list, display mode, colors; `bestIconUrl()` prefers maskable → any → largest |
 | `Category` | Groups of web apps: `id`, `name`, `color` |
+| `IpAddress` | Recognizes strict IPv4 and IPv6 host literals |
 | `WebLinkResult` | Outcome of reading a typed link: `Valid(url)`, `UnsupportedScheme` or `Invalid` |
 | `ClientCertificateChoice` | Alias of the client certificate an app uses for a host and port (never the certificate itself) |
 | `IconSource` | Sealed class: `Path(path)`, `SvgIcon(data, renderedPath)`, or `null` |
@@ -52,7 +53,7 @@ Every other module depends on `core:domain`, either to consume its models or to 
 
 `GetClientCertificates`, `FindClientCertificate`, `SaveClientCertificate`, `DeleteClientCertificate` and `ClearClientCertificates` keep the certificate choices per app and site.
 
-`ParseWebLinkUseCase` reads a link typed or pasted by the user. It accepts http and https only and adds https when there is no scheme (http for a bare `.onion` host).
+`ParseWebLinkUseCase` reads a link typed or pasted by the user. It accepts http and https only and adds https when there is no scheme (http for a bare IP address or `.onion` host).
 
 ## Dependencies
 

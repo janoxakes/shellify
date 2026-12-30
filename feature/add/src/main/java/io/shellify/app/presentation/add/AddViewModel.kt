@@ -20,6 +20,7 @@ import io.shellify.app.core.iconpack.SimpleIconsReader
 import io.shellify.app.core.iconpack.SimpleIconsState
 import io.shellify.app.core.security.PasswordManager
 import io.shellify.app.domain.model.EngineType
+import io.shellify.app.domain.model.IpAddress
 import io.shellify.app.core.pwa.FaviconFetcher
 import io.shellify.app.core.pwa.PwaAnalyzer
 import io.shellify.app.core.pwa.SiteRouter
@@ -366,11 +367,20 @@ class AddViewModel(
             _state.update { it.copy(urlError = context.getString(R.string.add_url_error_blank)) }
             return null
         }
-        // .onion hosts are Tor hidden services: HTTPS is rarely available and the plain HTTP
-        // traffic is encrypted end-to-end by the Tor circuit. Allow http://*.onion as-is
-        // and normalize bare *.onion hostnames to http:// (never https://).
+        // .onion hosts are encrypted by Tor, while IP literals often identify local services
+        // without HTTPS. Allow their HTTP URLs and default bare addresses to HTTP.
         if (isOnionUrl(trimmed)) {
             val normalized = if (!trimmed.startsWith("http")) "http://$trimmed" else trimmed
+            if (!isValidUrl(normalized)) {
+                _state.update { it.copy(urlError = context.getString(R.string.error_invalid_url)) }
+                return null
+            }
+            return normalized
+        }
+        if (isIpAddressUrl(trimmed)) {
+            val hasScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+            val normalized = if (hasScheme) trimmed else "http://$trimmed"
             if (!isValidUrl(normalized)) {
                 _state.update { it.copy(urlError = context.getString(R.string.error_invalid_url)) }
                 return null
@@ -405,6 +415,16 @@ class AddViewModel(
     internal fun isOnionUrl(raw: String): Boolean {
         val host = runCatching { java.net.URL(raw).host }.getOrNull() ?: raw.substringBefore('/')
         return host.trimEnd('/').endsWith(".onion", ignoreCase = true)
+    }
+
+    private fun isIpAddressUrl(raw: String): Boolean {
+        val url = if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+            raw
+        } else {
+            "http://$raw"
+        }
+        val host = runCatching { java.net.URL(url).host }.getOrNull() ?: return false
+        return IpAddress.isIpAddress(host)
     }
 
     private fun isValidUrl(url: String): Boolean = try {
