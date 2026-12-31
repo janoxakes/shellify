@@ -21,7 +21,7 @@ Centralise all SQLite I/O behind typed DAOs, enforce foreign-key constraints, an
 | `AppDatabase` | `@Database` root: opens the SQLCipher-encrypted file; uses `EncryptedOpenHelperFactory`; `awaitWrites()` waits for earlier writes |
 | `EncryptedOpenHelperFactory` | Opens the file with SQLCipher; looks the key up on first use, off the main thread |
 | `DatabaseKey` | Picks the key for a file and re-encrypts files of versions up to 1.4.3 (see [SQLCipher passphrase](#sqlcipher-passphrase)) |
-| `DatabaseDump` | Writes the tables as SQL for a backup and reads them back |
+| `DatabaseDump` | Writes the tables as SQL for a backup and reads them back, adapting inserts to the live table schema (filling missing `NOT NULL` defaults and dropping unknown columns) |
 | `DatabaseDoctorImpl` | Checks the database for the recovery, gets out of a damaged one what can still be read, row by row, and repairs single rows. `RowRescue` keeps a row and sets only its unreadable values back to the default |
 | `WebAppEntity` | `@Entity(tableName = "web_apps")` with `@PrimaryKey` |
 | `CategoryEntity` | `@Entity(tableName = "categories")` with `@PrimaryKey`; `WebAppEntity` holds a `@ForeignKey` reference |
