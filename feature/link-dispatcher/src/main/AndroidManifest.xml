@@ -24,6 +24,86 @@
                 <data android:scheme="shellify" android:host="open" />
             </intent-filter>
 
+            <!-- Direct web links handled by Shellify (NO autoVerify). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+
+                <!-- Local server -->
+                <data android:host="192.168.8.135" />
+
+                <!-- LinkedIn & Instagram -->
+                <data android:host="linkedin.com" />
+                <data android:host="*.linkedin.com" />
+                <data android:host="lnkd.in" />
+                <data android:host="instagram.com" />
+                <data android:host="*.instagram.com" />
+                <data android:host="instagr.am" />
+
+                <!-- Google share & URL shorteners -->
+                <data android:host="share.google" />
+                <data android:host="goo.gl" />
+                <data android:host="*.goo.gl" />
+                <data android:host="g.co" />
+                <data android:host="g.page" />
+                <data android:host="forms.gle" />
+                <data android:host="search.app" />
+                <data android:host="youtu.be" />
+                <data android:host="page.link" />
+                <data android:host="*.page.link" />
+
+                <!-- Amazon URL shorteners -->
+                <data android:host="a.co" />
+                <data android:host="amzn.to" />
+                <data android:host="amzn.eu" />
+                <data android:host="amzn.asia" />
+                <data android:host="amzn.in" />
+                <data android:host="amzn.com" />
+
+                <!-- Social media & shorteners -->
+                <data android:host="x.com" />
+                <data android:host="*.x.com" />
+                <data android:host="twitter.com" />
+                <data android:host="*.twitter.com" />
+                <data android:host="t.co" />
+                <data android:host="reddit.com" />
+                <data android:host="*.reddit.com" />
+                <data android:host="redd.it" />
+                <data android:host="youtube.com" />
+                <data android:host="*.youtube.com" />
+                <data android:host="tiktok.com" />
+                <data android:host="*.tiktok.com" />
+                <data android:host="facebook.com" />
+                <data android:host="*.facebook.com" />
+                <data android:host="fb.com" />
+                <data android:host="fb.me" />
+                <data android:host="fb.watch" />
+                <data android:host="threads.net" />
+                <data android:host="*.threads.net" />
+                <data android:host="threads.com" />
+                <data android:host="*.threads.com" />
+                <data android:host="bsky.app" />
+                <data android:host="*.bsky.app" />
+                <data android:host="pinterest.com" />
+                <data android:host="*.pinterest.com" />
+                <data android:host="pin.it" />
+                <data android:host="twitch.tv" />
+                <data android:host="*.twitch.tv" />
+                <data android:host="discord.com" />
+                <data android:host="discord.gg" />
+                <data android:host="t.me" />
+                <data android:host="wa.me" />
+                <data android:host="snapchat.com" />
+                <data android:host="*.snapchat.com" />
+                <data android:host="substack.com" />
+                <data android:host="*.substack.com" />
+                <data android:host="medium.com" />
+                <data android:host="*.medium.com" />
+            </intent-filter>
+
         </activity>
     </application>
 </manifest>
