@@ -5,11 +5,11 @@ import io.shellify.app.data.local.entity.CategoryEntity
 import io.shellify.app.data.local.entity.WebAppEntity
 import io.shellify.app.data.mapper.toDomain
 import io.shellify.app.domain.model.PageTheme
-import io.shellify.app.domain.model.ProxyType
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,7 +81,7 @@ class DatabaseDumpRestoreTest {
         assertEquals("Inbox, (work) 'main'", restored.description)
         assertEquals("||ads.example^\n||track,er(1)'s.example^", restored.adBlockCustomRules)
         assertFalse(restored.allowHttp)
-        assertEquals(ProxyType.NONE, restored.customProxy.type)
+        assertNull(restored.customProxy)
         assertFalse(restored.backgroundAudioEnabled)
         assertFalse(restored.pictureInPictureEnabled)
         assertEquals(100, restored.textSizePercent)
