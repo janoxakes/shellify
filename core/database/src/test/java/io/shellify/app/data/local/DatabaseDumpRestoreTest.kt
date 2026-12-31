@@ -79,7 +79,7 @@ class DatabaseDumpRestoreTest {
         assertNotNull(restored)
         assertEquals("Mail", restored!!.name)
         assertEquals("Inbox, (work) 'main'", restored.description)
-        assertEquals("||ads.example^\n||track,er(1)'s.example^", restored.adBlockCustomRules)
+        assertEquals(listOf("||ads.example^", "||track,er(1)'s.example^"), restored.adBlockCustomRules)
         assertFalse(restored.allowHttp)
         assertNull(restored.customProxy)
         assertFalse(restored.backgroundAudioEnabled)
