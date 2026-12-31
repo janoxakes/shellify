@@ -3,6 +3,66 @@
 All notable changes to Shellify are documented here.
 Entries are auto-generated from conventional commits using [git-cliff](https://git-cliff.org).
 
+## [1.5.1] - 2026-12-31
+
+### Bug Fixes
+
+- **feature:webview**: Show lists, messages and pickers of pages in GeckoView
+- **feature:webview**: Open a changed address when the user returns to an open app
+- **feature:webview**: Open the web app when the summary of its notifications is tapped
+- **feature:webview**: Ask for notifications when a private app plays in the background
+- **feature:webview**: Ask the keyboard not to learn what is searched in a page
+- **feature:webview**: Apply changed notification settings to an open app at once
+- **feature:webview**: Show lists, messages and pickers of pages in GeckoView
+- **feature:webview**: Open a changed address when the user returns to an open app
+- **feature:webview**: Open the web app when the summary of its notifications is tapped
+- **feature:webview**: Ask for notifications when a private app plays in the background
+- **feature:webview**: Ask the keyboard not to learn what is searched in a page
+- **feature:webview**: Apply changed notification settings to an open app at once
+- **ci**: Replace fetched upstream release tag
+
+### Documentation
+
+- Describe text size, page theme and picture-in-picture
+- Add Display tools and picture-in-picture video tests to the developer tools
+- Add lists, messages and pickers to the Popups tools
+- Pick the developer tool from a list instead of a tab bar
+- Describe text size, page theme and picture-in-picture
+- Add Display tools and picture-in-picture video tests to the developer tools
+- Add lists, messages and pickers to the Popups tools
+- Pick the developer tool from a list instead of a tab bar
+
+### Features
+
+- **core:domain**: Add text size, page theme and picture-in-picture to web apps
+- **core:database**: Store text size, page theme and picture-in-picture per app
+- **core:engine**: Text size, dark pages and full screen video for both engines
+- **feature:settings**: Settings for text size, page theme and picture-in-picture
+- **feature:webview**: Float a playing full screen video when the user leaves the app
+- **core:engine**: Pass on what a page asks the user in GeckoView
+- **core:domain**: Add text size, page theme and picture-in-picture to web apps
+- **core:database**: Store text size, page theme and picture-in-picture per app
+- **core:engine**: Text size, dark pages and full screen video for both engines
+- **feature:settings**: Settings for text size, page theme and picture-in-picture
+- **feature:webview**: Float a playing full screen video when the user leaves the app
+- **core:engine**: Pass on what a page asks the user in GeckoView
+
+### Maintenance
+
+- Sync upstream releases
+
+### Refactoring
+
+- **core:ui**: Share the color picker and add texts for page prompts
+- **core:ui**: Share the color picker and add texts for page prompts
+
+### Testing
+
+- **app**: Check the date and time pickers of pages in landscape
+- **app**: Accept the color rounding of other systems in the color picker screenshot
+- **app**: Check the date and time pickers of pages in landscape
+- **app**: Accept the color rounding of other systems in the color picker screenshot
+
 ## [1.4.3-custom-http] - 2026-12-31
 
 ### Bug Fixes
