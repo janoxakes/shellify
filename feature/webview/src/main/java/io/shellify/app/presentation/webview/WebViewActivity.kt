@@ -3,6 +3,7 @@ package io.shellify.app.presentation.webview
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -77,6 +78,7 @@ import io.shellify.app.core.engine.BrowserEngine
 import io.shellify.app.core.engine.BrowserEngineCallback
 import io.shellify.app.core.engine.FileChooserRequest
 import io.shellify.app.core.engine.GeckoViewEngine
+import io.shellify.app.core.engine.PagePrompt
 import io.shellify.app.core.engine.geckoRoute
 import io.shellify.app.core.engine.SystemWebViewEngine
 import io.shellify.app.core.isolation.IsolationManager
@@ -84,6 +86,7 @@ import io.shellify.app.core.security.isLegacyHash
 import io.shellify.app.core.security.showSystemLockPrompt
 import io.shellify.app.core.security.verifyPassword
 import io.shellify.app.core.theme.ThemeMode
+import io.shellify.app.core.video.FullScreenVideo
 import androidx.core.app.NotificationManagerCompat
 import io.shellify.app.core.webbridge.NotificationBridge
 import io.shellify.app.core.webbridge.ReadingModeBridge
@@ -109,6 +112,7 @@ import android.util.Log
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.children
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -174,6 +178,8 @@ class WebViewActivity : FragmentActivity() {
 
     private lateinit var engine: BrowserEngine
     private lateinit var audio: WebAppAudio
+    private lateinit var pictureInPicture: WebAppPictureInPicture
+    private lateinit var pagePrompts: WebViewPagePrompts
     private lateinit var progressBar: ProgressBar
     private lateinit var container: FrameLayout
     @VisibleForTesting
@@ -184,6 +190,9 @@ class WebViewActivity : FragmentActivity() {
     private val popupOverlays = ArrayDeque<View>()
     private lateinit var viewModel: WebViewViewModel
     private var statusBarScrim: View? = null
+
+    // What the engine shows in full screen. GeckoView has no view of its own for it and uses the page.
+    private var fullScreenView: View? = null
 
     // Link from the intent, held here until the ViewModel exists (the app is read from the DB first).
     private var launchLink: String? = null
@@ -222,7 +231,10 @@ class WebViewActivity : FragmentActivity() {
         Toast.makeText(this, R.string.webview_file_chooser_unavailable, Toast.LENGTH_LONG).show()
     }
     private lateinit var certificates: ClientCertificateLauncher
-    private val downloads = DownloadLauncher(this) { (applicationContext as WebViewServiceProvider).downloads }
+    private val notificationRequest = NotificationPermissionRequest(this) {
+        (applicationContext as WebViewServiceProvider).backgroundAudio.onNotificationsAllowed()
+    }
+    private val downloads = DownloadLauncher(this, notificationRequest) { (applicationContext as WebViewServiceProvider).downloads }
 
     @VisibleForTesting
     var splashOverlay: View? = null
@@ -396,16 +408,27 @@ class WebViewActivity : FragmentActivity() {
                 GeckoViewEngine(this, app.geckoEngineManager)
             else -> SystemWebViewEngine(app.adBlocker)
         }
-        audio = WebAppAudio(engine, app.backgroundAudio, appId, pwaApp, sessionIsolationId)
+        audio = WebAppAudio(engine, app.backgroundAudio, appId, pwaApp, sessionIsolationId, notificationRequest::askOnce)
+        pictureInPicture = WebAppPictureInPicture(this, engine::pauseMedia)
+        pagePrompts = WebViewPagePrompts(this, viewModel, app.themeManager)
         if (appId != -1L && webAppOverride == null) {
             // Not only while started: the settings change, and apps are deleted, while this one plays in the background.
-            lifecycleScope.launch { app.observeWebApp(appId).collect(audio::onAppChanged) }
+            lifecycleScope.launch {
+                app.observeWebApp(appId).collect { stored ->
+                    audio.onAppChanged(stored)
+                    pictureInPicture.onAppChanged(stored)
+                    storedApp = stored
+                    stored?.let(viewModel::onNotificationSettingsRead)
+                    applyDisplayInFront()
+                }
+            }
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
                     popupOverlays.isNotEmpty() -> dismissTopPopup()
+                    fullScreenView != null -> engine.exitFullScreen()
                     viewModel.uiState.value.findInPage != null -> viewModel.findInPage.close()
                     engine.canGoBack() -> engine.goBack()
                     else -> finish()
@@ -644,6 +667,7 @@ class WebViewActivity : FragmentActivity() {
         WebViewFindInPage(this, viewModel, app.themeManager, engine).attach(container)
         addNetworkLogOverlay(app)
         addPermissionDialogOverlay(app)
+        pagePrompts.attach(container)
         addTorConnectingOverlay(app, pwaApp)
     }
 
@@ -954,6 +978,7 @@ class WebViewActivity : FragmentActivity() {
             engine.applyAllowHttp(stored)
             val isUserAgentNew = applyUserAgent(stored)
             val isReloadNeeded = engine.applyBackgroundAudio(stored) || isUserAgentNew
+            if (viewModel.onAddressRead(stored.url)) return@launch
             if (isReloadNeeded && engine.getCurrentUrl() != null && viewModel.onUserAgentChanged()) engine.reload()
         }
     }
@@ -1140,20 +1165,22 @@ class WebViewActivity : FragmentActivity() {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
 
-            private var customView: View? = null
-
             override fun onShowCustomView(view: View?, callback: Any?) {
                 view ?: return
-                customView = view
-                engine.getView()?.visibility = View.GONE
-                container.addView(view)
+                fullScreenView = view
+                if (view !== engine.getView()) {
+                    engine.getView()?.visibility = View.GONE
+                    container.addView(view)
+                }
+                showOnlyPage(isInPictureInPictureMode)
                 val app = viewModel.uiState.value.app ?: return
                 applyWindowMode(app.copy(isFullscreen = true))
             }
 
             override fun onHideCustomView() {
-                (customView?.parent as? FrameLayout)?.removeView(customView)
-                customView = null
+                fullScreenView?.takeIf { it !== engine.getView() }?.let(container::removeView)
+                fullScreenView = null
+                showOnlyPage(isInPictureInPictureMode)
                 engine.getView()?.visibility = View.VISIBLE
                 viewModel.uiState.value.app?.let { applyWindowMode(it) }
             }
@@ -1184,9 +1211,15 @@ class WebViewActivity : FragmentActivity() {
 
             override fun onShowFileChooser(request: FileChooserRequest) = fileChooser.launch(request)
 
+            override fun onPagePrompt(prompt: PagePrompt<*>) = pagePrompts.ask(prompt)
+
+            override fun onPagePromptGone(prompt: PagePrompt<*>) = pagePrompts.withdraw(prompt)
+
             override fun onDownload(request: DownloadRequest) = downloads.launch(request, privacyCheck())
 
             override fun onAudioChanged(audio: PageAudio) = this@WebViewActivity.audio.onAudioChanged(audio)
+
+            override fun onFullScreenVideoChanged(video: FullScreenVideo?) = pictureInPicture.onVideoChanged(video)
 
             override fun onClientCertificateRequested(request: ClientCertificateRequest) = certificates.request(request)
 
@@ -1373,6 +1406,7 @@ class WebViewActivity : FragmentActivity() {
     private fun closeEngine() {
         // Also if it plays: sound must not keep a session on a route that the app has left.
         audio.close()
+        pictureInPicture.leave()
         fileChooser.cancelPending()
         engine.getView()?.let { (it.parent as? ViewGroup)?.removeView(it) }
         engine.destroy()
@@ -1422,14 +1456,54 @@ class WebViewActivity : FragmentActivity() {
         if (isTopResumedActivity) enterFront()
     }
 
+    /** As it is stored by now: its settings can change while this activity is open. */
+    private var storedApp: WebApp? = null
+
+    private fun applyDisplay() {
+        storedApp?.let(engine::applyDisplay)
+    }
+
+    // GeckoView has one text size and theme for all apps, so an app in the background must leave them alone.
+    private fun applyDisplayInFront() {
+        if (::engine.isInitialized && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) applyDisplay()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The text size of an app builds on the one of the phone.
+        applyDisplayInFront()
+    }
+
     private fun enterFront() {
         if (!::engine.isInitialized || !::certificates.isInitialized) return
         certificates.enter()
         engine.onHostStarted()
+        applyDisplay()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (::pictureInPicture.isInitialized) pictureInPicture.onUserLeaving()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (!::pictureInPicture.isInitialized) return
+        showOnlyPage(isInPictureInPictureMode)
+        pictureInPicture.onModeChanged(isInPictureInPictureMode, lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+
+    // The App controls button, bars and messages would cover the small window. Not with their visibility,
+    // which each of them changes on its own meanwhile.
+    private fun showOnlyPage(isOnlyPage: Boolean) {
+        pagePrompts.onFloatingChanged(isOnlyPage)
+        val page = fullScreenView ?: engine.getView()
+        container.children.forEach { it.alpha = if (isOnlyPage && it !== page) 0f else 1f }
     }
 
     override fun onStop() {
         super.onStop()
+        if (::pictureInPicture.isInitialized) pictureInPicture.onStop()
         val appId = appIdOf(intent)
         if (appId == -1L) return
         (application as? WebViewServiceProvider)?.unregisterActiveApp(appId)
@@ -1463,12 +1537,14 @@ class WebViewActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         enterFront()
+        if (::pictureInPicture.isInitialized) pictureInPicture.onResume()
         // viewModel is initialized asynchronously for appId launches: guard until ready.
         if (::viewModel.isInitialized) {
             viewModel.uiState.value.app?.let { applyTaskDescription(it, effectiveThemeColorHex) }
         }
         // The settings of the app can change while this activity waits in the background.
         if (::engine.isInitialized && ::viewModel.isInitialized) applyAdBlock()
+        (application as? WebViewServiceProvider)?.notificationDispatcher?.let { lifecycleScope.launch { it.onAppOpened(appIdOf(intent)) } }
     }
 
     override fun onDestroy() {

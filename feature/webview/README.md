@@ -45,6 +45,10 @@ To open a page in a saved app always use `openLinkIntent`. `previewIntent` knows
 - `commands` replays its last value when the Activity returns to the foreground. `onLoadHandled` clears a `LoadUrl` from it for the same reason, and `onPageCommandHandled` a `Reload` or `LoadReadingMode`.
 - If the app no longer exists, the Activity says so and closes with its task.
 
+**A changed address**
+
+The settings can change the address of an app while it is open. The Activity compares the stored address with its own each time it returns to the front (`onAddressRead`) and loads a new one once, through the same gate as the first page. Other changes never cause this. It does not follow the address live, because the settings save every letter while the user types. A locked app opens at the new address after unlocking, and a link that is still waiting goes first. Something that is not an http or https address is ignored.
+
 **Lifecycle responsibilities**
 
 | Lifecycle method | Action |
@@ -96,7 +100,7 @@ The control center opens `FindInPageBar` above the page: a text field, the match
 
 - `FindInPageController` is the part of `WebViewViewModel` that decides. It drops answers to an older text, and closes the bar with the page it searched: on a new page, in reading mode, and when the app leaves its partition.
 - `WebViewFindInPage` is the view side. It passes the searches to `BrowserEngine` and moves the page below the bar, so that a match at the top of the page stays visible.
-- The searched text is kept in memory only, never in the saved instance state.
+- The searched text is kept in memory only, never in the saved instance state. For the same reason `PrivateTextInput` asks the keyboard not to learn from it (`IME_FLAG_NO_PERSONALIZED_LEARNING`), in all apps. Whether it obeys is up to the keyboard.
 
 **Plain HTTP**
 
@@ -111,6 +115,8 @@ A page that needs *Allow HTTP* shows `WebLoadError.HttpBlocked`, which sends the
 Both engines end in `PwaNotificationDispatcher`, which checks permission, quiet hours and the daily limit and then posts. The Android tag of a notification is made of the app id and a hash of the site's tag, so a notification with the same tag replaces the old one, apps cannot touch each other's, and nothing has to be remembered: closing still works after the process was restarted. `close()` ignores quiet hours and permissions because it only takes away. A replacement that arrives in quiet hours is dropped and the old text stays. Every replacement counts for the daily limit and gets its own line in the history. Posting and closing run one after the other, or a quick `close()` would come before the notification is shown.
 
 A private app (`WebApp.isPrivate`: locked, always incognito or Tor) gets a neutral "New notification" without text, name and icon, and it is secret, so it is not on the lock screen. The site's text is only in the history. The dispatcher reads the stored app for this right before it posts, because an open page and the background session keep an older copy. A tap opens the Activity, which asks for the lock. The notification channel still has the name of the app, or it could not be found in Android's settings. `BackgroundNotificationService` does not name a private app in its own notification either, and follows the app while it runs.
+
+Every web app has a group of its own in the notification shade, with a summary from the first notification on. Without one, Android puts the notifications of all web apps under a summary that opens Shellify and clears them all. A tap on our summary opens the web app like a tap on a notification does, lock included. It does not cancel itself, because Android would clear the whole group with it, so the notifications stay until they are tapped or swiped away. For a private app the summary has the neutral text and is secret too. `close()` removes the summary with the last notification. Android 11 and older leave it behind when the last notification is tapped, so `onAppOpened()` removes it when the app comes to the front. Android 16 still merges the groups itself when there are many small ones (6 with fewer than 3 notifications each); an app cannot prevent that.
 
 **Downloads**
 
@@ -135,7 +141,27 @@ For an app with `backgroundAudioEnabled`, sound goes on when the screen is off o
 - One app plays at a time. The one that has to be silent can still report a new title before its pause arrives, so `BackgroundAudioController` ignores it until it says that it is silent. Otherwise both would pause each other.
 - The stop command is sent before the page is closed or its listener is removed. Both engines deliver in that order: Chromium sends the message ahead of closing its channel, and Gecko handles session events one after the other.
 - **Privacy:** locked, always-incognito and Tor apps get a neutral text without name, title and icon (`WebApp.isPrivate`, `AudioSession.of`). Their notification has no media style and is secret, so it is not on the lock screen. The media session of Android gets the same neutral text. It has its own id: without the notification permission Android shows only media notifications, and the title of the last app would stay. A proxy alone does not count as private: it says how an app connects, not that its use is secret. It is never named.
+- **Notification permission** (Android 13 and later): without it the media controls of other apps are still there, but the plain notification of a private app is not, and nothing visible could stop its sound. So `WebAppAudio` asks for the permission when a private app starts to play, however it became private. `NotificationPermissionRequest` is shared with the downloads: once per Activity and not again after a refusal. After a yes the service shows its notification again. After a no the sound can still be stopped in the web app, with a headset, or in Android's list of active apps.
 - A tap opens the Activity through `launchIntent`, so an app that has to be unlocked still asks for it.
+
+**What a page asks (GeckoView)**
+
+`WebViewPagePrompts` shows the `PagePrompt`s of the engine, one at a time and in order (`PagePromptQueue`). Lists open as a bottom sheet (`PageChoiceSheet`), everything else as a dialog (`PagePromptDialog`, `PageDateTimeDialog`). System WebView brings its own dialogs.
+
+- They stay hidden, and unanswered, while the app is locked or its video floats in a small window.
+- `PageDateTime` holds the rules of the date and time fields: limits, first page of the calendar and the text the page gets. A week is chosen by one of its days.
+
+**Picture-in-picture**
+
+When the user leaves the app (home or recent apps) while a full screen video plays, the video goes on in a small window over other apps. The user switches it on per app (`pictureInPictureEnabled`, off at first). Android has its own switch too, for Shellify as a whole.
+
+- `WebAppPictureInPicture` decides. Android 12 and later open the window themselves, so its parameters are kept up to date while the video plays (`setAutoEnterEnabled`). Older versions are asked in `onUserLeaveHint`. The shape follows the video, within Android's limit of 2.39 to 1.
+- **Privacy:** never for a private app (`WebApp.isPrivate`: locked, always incognito or Tor). The stored app is followed, so a lock that is set or the switch turned off while the window floats closes it. A preview has no stored app and does not float either. The window also closes when the app leaves its partition or route.
+- In the small window everything over the page is transparent: the App controls button, bars and messages. They come back with the full size, and the video stays in full screen.
+- Closing the small window pauses the page, also with background audio. Android reports that as "no longer in picture-in-picture" with a stopped Activity, before or after `onStop`. Turning the screen off only stops the Activity, so it does not count.
+- Back leaves full screen first (`BrowserEngine.exitFullScreen()`).
+- GeckoView shows full screen in the page's own view, System WebView in an extra one (`fullScreenView`).
+- The small window has no buttons for play and pause.
 
 **Feature toggles applied in `onCreate`**
 
@@ -144,6 +170,7 @@ For an app with `backgroundAudioEnabled`, sound goes on when the screen is off o
 | Ad-block | always | `browserEngine.applyAdBlock(webApp)`; see `core/engine/README.md` for what each engine does |
 | Plain HTTP | always | `browserEngine.applyAllowHttp(webApp)`, set by the engine itself in `createView` |
 | Background audio | `webApp.backgroundAudioEnabled` | `browserEngine.applyBackgroundAudio(webApp)`; a change is taken over when the app returns to the front |
+| Text size and page theme | always | `browserEngine.applyDisplay(webApp)`, set by the engine itself in `createView`, and again when the app comes to the front, its settings change or the font size of the phone changes |
 | Translation | `webApp.translationConfig.enabled` | `translateBridge.attach(engineView, targetLanguage)` |
 | Fullscreen | `webApp.fullscreen` | `WindowInsetsControllerCompat.hide(SYSTEM_BARS)` |
 | Engine type | `webApp.engineType == GECKO` | swap `GeckoViewEngine` for `SystemWebViewEngine` |
@@ -270,7 +297,7 @@ Both new sessions resolve the user agent again before their first load. A user a
 
 ### Control center rows
 
-A setting changed here, the notification permission and *wipe and unlock* are saved with `UpdateWebAppUseCase`: one change at a time, in the order they were made, and only that field. The open app is an older copy, so saving it whole would undo what the settings screens saved meanwhile, a lock included.
+A setting changed here, the notification permission and *wipe and unlock* are saved with `UpdateWebAppUseCase`: one change at a time, in the order they were made, and only that field. The open app is an older copy, so saving it whole would undo what the settings screens saved meanwhile, a lock included. The notification permission and quiet hours changed in the settings apply to the open app at once (`WebViewViewModel.onNotificationSettingsRead`).
 
 `WebViewControlCenterSheet` gained a new row:
 - **Open incognito**: clickable row (no Switch), callback `onOpenIncognito` → `startActivity(incognitoIntent(context, pwaApp.url))` in the Activity.

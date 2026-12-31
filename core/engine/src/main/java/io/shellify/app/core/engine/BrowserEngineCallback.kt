@@ -5,6 +5,7 @@ import android.view.View
 import io.shellify.app.core.audio.PageAudio
 import io.shellify.app.core.clientcert.ClientCertificateRequest
 import io.shellify.app.core.download.DownloadRequest
+import io.shellify.app.core.video.FullScreenVideo
 
 interface BrowserEngineCallback {
     fun onPageStarted(url: String?)
@@ -40,6 +41,9 @@ interface BrowserEngineCallback {
     /** What the page and its popups play has changed. Only for apps with background audio. */
     fun onAudioChanged(audio: PageAudio) {}
 
+    /** The page shows [video] in full screen, or it was paused or goes on. Null once there is none any more. */
+    fun onFullScreenVideoChanged(video: FullScreenVideo?) {}
+
     /**
      * A page opened a new window (`window.open()` / `target="_blank"`), typically an OAuth /
      * "Sign in with Google" popup. The engine has created [view] to host that window; the host
@@ -60,6 +64,15 @@ interface BrowserEngineCallback {
      * cancels, for hosts that cannot show a picker.
      */
     fun onShowFileChooser(request: FileChooserRequest) = request.cancel()
+
+    /**
+     * The page or one of its popups asks the user something. The host must answer [prompt], because the
+     * page waits for it. The default closes it without an answer, for hosts without a user watching.
+     */
+    fun onPagePrompt(prompt: PagePrompt<*>) = prompt.dismiss()
+
+    /** The page that asked [prompt] is gone, or asks something else now. The host must hide it. */
+    fun onPagePromptGone(prompt: PagePrompt<*>) {}
 
     /**
      * A site asks for a client certificate, for the page, one of its resources or a popup. The host

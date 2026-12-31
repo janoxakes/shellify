@@ -86,9 +86,11 @@ You can switch between these files later: install the other one over it, and you
 - **Home-screen shortcuts** with the site's icon, a brand icon or your own image
 - **Notifications** per app, with quiet hours and a history
 - **Background audio** per app: music, radio and podcasts go on with the screen off, with buttons in the notification. Off by default
+- **Picture-in-picture**: switch it on for an app, leave it while a video plays in full screen, and it goes on in a small window. Never for locked, incognito or Tor apps
 - **Downloads with a progress notification, and file uploads**
 - **Links**: share, copy or open one, continue a page in your browser, or send a link from another app to the matching web app
 - **Find in page** with the number of matches
+- **Text size and dark mode** per app: make the text of a site larger or smaller, and darken sites that have no dark theme
 - **Reading mode, fullscreen and pull to refresh**
 - **Translation** into 18 languages with Google Translate. Off by default, because the text of the page is sent to Google
 - **User agent** per app: the browser engine's own (default), Chrome mobile, Chrome desktop or Safari
@@ -313,12 +315,12 @@ adb reverse tcp:8080 tcp:8080
 python3 -m http.server 8080 --directory docs
 ```
 
-Then open `http://localhost:8080/tools.html` as a Shellify web app. Available tabs:
+Then open `http://localhost:8080/tools.html` as a Shellify web app. Pick a tool from the list at the top:
 
-| Tab | What it tests |
+| Tool | What it tests |
 |---|---|
 | **Notifications** | `ShellifyBridge` dispatch, rate limit and truncation (System WebView), Web `Notification` permission flow and 10-second background timer (GeckoView) |
-| **Popups** | `window.open()` / `target="_blank"` overlays, self-closing popups, and the OAuth `postMessage` round-trip |
+| **Popups** | `window.open()` / `target="_blank"` overlays, self-closing popups, the OAuth `postMessage` round-trip, and what a page asks the app to show: lists, messages, date, time and color pickers |
 | **Downloads** | Same-origin files, page-made files (`blob:`, `data:`), new-window downloads and a failing one, saved to the Downloads folder |
 | **Files** | `<input type="file">` picker: single, multiple, `accept` filters, cancel-then-retry, and from a popup window |
 | **Passkeys** | Passkey support check, registration and sign-in through the system prompt |
@@ -329,7 +331,8 @@ Then open `http://localhost:8080/tools.html` as a Shellify web app. Available ta
 | **Links** | Address changes without a page load (`pushState`, `replaceState`, hash) for Share / Copy link, and samples that Open link must accept or refuse |
 | **User Agent** | `navigator.userAgent`, platform and client hints as the page sees them, in the page, an iframe and a popup |
 | **Leak Check** | Whether the app can reveal the real IP address behind Tor or a proxy: the address websites see, IPv4 and IPv6 alone, WebRTC, and GeckoView's built-in HLS player. Contacts Cloudflare servers, only after a tap |
-| **Audio** | Whether sound goes on with the screen off or another app open: a two-track music player with Media Session actions, a YouTube video and a Web Audio tone, with a timed background test and a log. Contacts YouTube, only after a tap |
+| **Audio & Video** | Background audio: whether sound goes on with the screen off or another app open, with a two-track music player with Media Session actions, a YouTube video, a Web Audio tone and a timed test. Picture-in-picture: full screen and the small window over other apps, with a wide and a tall video, muted video and full screen without a video. A result for each part and one log. Contacts YouTube, only after a tap |
+| **Display** | The text size and page theme of an app: measures the text against the size set in the app, shows which theme the app asks for and whether it changes without a reload, and opens a light page (`docs/tools-light.html`) to see how pages without a dark theme are darkened |
 
 ### Code Quality
 

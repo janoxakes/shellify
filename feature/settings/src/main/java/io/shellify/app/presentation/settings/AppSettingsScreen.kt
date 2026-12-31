@@ -7,6 +7,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import io.shellify.app.presentation.components.ColorPickerDialog
 import io.shellify.app.presentation.components.ConfirmDialog
 import io.shellify.app.presentation.components.SurfaceCard
 import androidx.compose.foundation.background
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.filled.Http
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
@@ -514,6 +516,20 @@ fun AppSettingsScreen(
                     },
                 )
                 CardDivider()
+                ToggleListItem(
+                    label = stringResource(R.string.settings_picture_in_picture),
+                    checked = app.pictureInPictureEnabled,
+                    onToggle = viewModel::togglePictureInPicture,
+                    icon = { Icon(Icons.Default.PictureInPictureAlt, null) },
+                    supportingContent = {
+                        Text(
+                            stringResource(R.string.settings_picture_in_picture_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+                CardDivider()
                 ListItem(
                     headlineContent = {
                         Text(
@@ -559,6 +575,8 @@ fun AppSettingsScreen(
                     },
                 )
             }
+            SectionLabel(stringResource(R.string.settings_page_appearance))
+            DisplayCard(app, onTextSize = viewModel::setTextSize, onPageTheme = viewModel::setPageTheme)
             SectionLabel(stringResource(R.string.settings_notifications))
             SurfaceCard {
                 ToggleListItem(
@@ -978,7 +996,7 @@ fun AppSettingsScreen(
         }
 
         if (showColorPicker) {
-            io.shellify.app.presentation.add.ColorPickerDialog(
+            ColorPickerDialog(
                 current = app?.themeColor,
                 onColorSelected = { viewModel.setThemeColor(it) },
                 onDismiss = { showColorPicker = false },
