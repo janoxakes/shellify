@@ -91,7 +91,9 @@ jobs:
               fi
             fi
 
-            git tag -a "${upstream_tag}" -m "Shellify ${upstream_tag}"
+            # The upstream tag already occupies this name locally. Replace it with
+            # an annotated fork tag that points to the merged fork commit.
+            git tag -f -a "${upstream_tag}" -m "Shellify ${upstream_tag}"
             git push origin main
             git push origin "refs/tags/${upstream_tag}"
             latest_fork_version="${upstream_tag}"
