@@ -3,23 +3,7 @@
 All notable changes to Shellify are documented here.
 Entries are auto-generated from conventional commits using [git-cliff](https://git-cliff.org).
 
-## [1.5.1] - 2026-12-30
-
-### Bug Fixes
-
-- **core:engine**: Keep HLS video and speech synthesis off while Gecko uses Tor
-- **feature:webview**: Restart an open app when Tor is switched on or off for it
-
-### Documentation
-
-- Set the privacy policy date to the 1.5.0 release day
-- Explain which APK to download
-
-### Features
-
-- **feature:onboarding**: Show the 1.5.1 changes on the What's New screen
-
-## [1.5.0] - 2026-12-30
+## [1.4.3-custom-http] - 2026-12-31
 
 ### Bug Fixes
 
@@ -69,6 +53,21 @@ Entries are auto-generated from conventional commits using [git-cliff](https://g
 - **feature:settings**: Tint the Safe Browsing icon like its neighbours
 - **core:theme**: Avoid a crash when the first setting of a new install is saved
 - **feature:webview**: Open an app whose task was kept over an update
+- **core:engine**: Keep HLS streams on the route of Tor and proxy apps
+- **core:engine**: Keep HLS streams on the route of Tor and proxy apps
+- **feature:webview**: Restart an open app when Tor is switched on or off for it
+- **core:engine**: Keep speech synthesis and DRM off in Tor and proxy apps
+- **feature:webview**: Close the session of an open app as soon as its route or partition changes
+- **core:engine**: Leave the login of a device-wide proxy to Gecko
+- **core:engine**: Put the runtime on the route of the first app as soon as it exists
+- **app**: Keep the notification service out of a restart, and do not wait forever for a backup
+- Change only the edited setting of a stored app, so an old copy cannot remove its proxy or Tor
+- **core:engine**: Keep HLS video and speech synthesis off while Gecko uses Tor
+- **feature:webview**: Restart an open app when Tor is switched on or off for it
+- **core:engine**: Let an app decide the route only once it is let in
+- **feature:webview**: Remove the last title when a private app plays
+- Let each engine send its own user agent by default
+- **feature:webview**: Keep the sound of the app that started last
 
 ### Documentation
 
@@ -90,6 +89,14 @@ Entries are auto-generated from conventional commits using [git-cliff](https://g
 - Match the Client Certificate tab with the other tabs
 - Keep the Gecko engine check wording when the website is generated
 - Test Google ads on the tools page with an image that ad blockers do not replace
+- Set the privacy policy date to the 1.5.0 release day
+- Explain which APK to download
+- Add the 1.6.0 roadmap and correct phase statuses and dates
+- Describe the proxy per app and update the privacy policy
+- Add a Leak Check tab to the developer tools
+- Add an Audio tab to the developer tools
+- Tell YouTube's own errors from a stopped background sound
+- Leave the published privacy policy to the release that brings the changes
 
 ### Features
 
@@ -116,6 +123,22 @@ Entries are auto-generated from conventional commits using [git-cliff](https://g
 - **feature:webview**: Show the progress of downloads in a notification
 - Include website sign-ins in backups
 - Tell users what works differently after the update
+- Close and update notifications when the site does
+- Open a page in the browser and share the plain website address
+- Find in page on both engines
+- Allow HTTP per app
+- **core:domain**: Add a proxy per app, kept apart when apps share a session
+- **core:database**: Store the proxy of an app (database version 10)
+- **core:pwa**: Fetch icons and manifests through the proxy of the app
+- **core:engine**: Give the process to one proxy, Tor or the direct route
+- **feature:webview**: Open apps with a proxy on their own route, or not at all
+- **feature:settings**: Set a proxy per app, never shared or logged
+- Keep the audio of a web app playing in the background
+- **core:database**: Store the background audio switch
+- Let no automatic restart cut off background audio
+- **feature:onboarding**: Show the 1.5.1 changes on the What's New screen
+- Hide what sites say in notifications of locked, incognito and Tor apps
+- **feature:webview**: Hide file names in download notifications of locked, incognito and Tor apps
 
 ### Maintenance
 
@@ -126,6 +149,10 @@ Entries are auto-generated from conventional commits using [git-cliff](https://g
 - **deps**: Bump tor-android from 0.4.8.16 to 0.4.8.22
 - Leave the GeckoView libraries out of the APK and build one APK per processor type
 - Run the core:domain tests too
+- Merge the 1.5.1 Tor fixes into main
+- Merge the 1.5.1 Tor fixes into the proxy branch
+- Merge the proxy branch into background audio
+- Merge main into background audio
 
 ### Performance
 
@@ -154,6 +181,9 @@ Entries are auto-generated from conventional commits using [git-cliff](https://g
 - **app**: Put a comment back above the function it describes
 - Let the client certificate device tests run on Android 17
 - **app**: Wait for the login to arrive before moving the background session
+- **app**: Reach the lower control center rows on small screens and start the find in page tests
+- **app**: Keep the HTTP block out of the ad block test
+- **app**: Skip the background audio tests on WebViews without support for it
 
 ### Style
 

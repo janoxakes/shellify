@@ -162,8 +162,7 @@ h3.release-category {
 
   <aside class="toc" aria-label="Table of contents">
     <div class="toc-title">Releases</div>
-    <a class="toc-link" href="#v-1-5-1">1.5.1: 2026-12-30</a>
-    <a class="toc-link" href="#v-1-5-0">1.5.0: 2026-12-30</a>
+    <a class="toc-link" href="#v-1-4-3-custom-http">1.4.3-custom-http: 2026-12-31</a>
     <a class="toc-link" href="#v-1-4-3">1.4.3: 2026-06-13</a>
     <a class="toc-link" href="#v-1-4-2">1.4.2: 2026-05-26</a>
     <a class="toc-link" href="#v-1-4-1">1.4.1: 2026-05-26</a>
@@ -183,7 +182,7 @@ h3.release-category {
       <span class="doc-tag doc-tag-changelog">Changelog</span>
       <h1>Release history</h1>
       <div class="doc-meta">
-        <span>Last updated: December 30, 2026</span>
+        <span>Last updated: December 31, 2026</span>
         <span>·</span>
         <a href="mailto:contact@shellify.app">contact@shellify.app</a>
       </div>
@@ -193,26 +192,8 @@ h3.release-category {
       <strong>Auto-generated</strong> from conventional commits using <a href="https://git-cliff.org" rel="noopener">git-cliff</a>. Each entry reflects a tagged release.
     </div>
 
-    <div class="doc-section" id="v-1-5-1">
-      <h2><span class="release-version">1.5.1</span><span class="release-date">2026-12-30</span></h2>
-<h3 class="release-category">Bug Fixes</h3>
-<ul>
-<li><strong>core:engine</strong>: Keep HLS video and speech synthesis off while Gecko uses Tor</li>
-<li><strong>feature:webview</strong>: Restart an open app when Tor is switched on or off for it</li>
-</ul>
-<h3 class="release-category">Documentation</h3>
-<ul>
-<li>Set the privacy policy date to the 1.5.0 release day</li>
-<li>Explain which APK to download</li>
-</ul>
-<h3 class="release-category">Features</h3>
-<ul>
-<li><strong>feature:onboarding</strong>: Show the 1.5.1 changes on the What&#x27;s New screen</li>
-</ul>
-    </div>
-
-    <div class="doc-section" id="v-1-5-0">
-      <h2><span class="release-version">1.5.0</span><span class="release-date">2026-12-30</span></h2>
+    <div class="doc-section" id="v-1-4-3-custom-http">
+      <h2><span class="release-version">1.4.3-custom-http</span><span class="release-date">2026-12-31</span></h2>
 <h3 class="release-category">Bug Fixes</h3>
 <ul>
 <li><strong>feature:webview</strong>: Stop pull-to-refresh and the keyboard from breaking page scrolling</li>
@@ -261,6 +242,21 @@ h3.release-category {
 <li><strong>feature:settings</strong>: Tint the Safe Browsing icon like its neighbours</li>
 <li><strong>core:theme</strong>: Avoid a crash when the first setting of a new install is saved</li>
 <li><strong>feature:webview</strong>: Open an app whose task was kept over an update</li>
+<li><strong>core:engine</strong>: Keep HLS streams on the route of Tor and proxy apps</li>
+<li><strong>core:engine</strong>: Keep HLS streams on the route of Tor and proxy apps</li>
+<li><strong>feature:webview</strong>: Restart an open app when Tor is switched on or off for it</li>
+<li><strong>core:engine</strong>: Keep speech synthesis and DRM off in Tor and proxy apps</li>
+<li><strong>feature:webview</strong>: Close the session of an open app as soon as its route or partition changes</li>
+<li><strong>core:engine</strong>: Leave the login of a device-wide proxy to Gecko</li>
+<li><strong>core:engine</strong>: Put the runtime on the route of the first app as soon as it exists</li>
+<li><strong>app</strong>: Keep the notification service out of a restart, and do not wait forever for a backup</li>
+<li>Change only the edited setting of a stored app, so an old copy cannot remove its proxy or Tor</li>
+<li><strong>core:engine</strong>: Keep HLS video and speech synthesis off while Gecko uses Tor</li>
+<li><strong>feature:webview</strong>: Restart an open app when Tor is switched on or off for it</li>
+<li><strong>core:engine</strong>: Let an app decide the route only once it is let in</li>
+<li><strong>feature:webview</strong>: Remove the last title when a private app plays</li>
+<li>Let each engine send its own user agent by default</li>
+<li><strong>feature:webview</strong>: Keep the sound of the app that started last</li>
 </ul>
 <h3 class="release-category">Documentation</h3>
 <ul>
@@ -282,6 +278,14 @@ h3.release-category {
 <li>Match the Client Certificate tab with the other tabs</li>
 <li>Keep the Gecko engine check wording when the website is generated</li>
 <li>Test Google ads on the tools page with an image that ad blockers do not replace</li>
+<li>Set the privacy policy date to the 1.5.0 release day</li>
+<li>Explain which APK to download</li>
+<li>Add the 1.6.0 roadmap and correct phase statuses and dates</li>
+<li>Describe the proxy per app and update the privacy policy</li>
+<li>Add a Leak Check tab to the developer tools</li>
+<li>Add an Audio tab to the developer tools</li>
+<li>Tell YouTube&#x27;s own errors from a stopped background sound</li>
+<li>Leave the published privacy policy to the release that brings the changes</li>
 </ul>
 <h3 class="release-category">Features</h3>
 <ul>
@@ -308,6 +312,22 @@ h3.release-category {
 <li><strong>feature:webview</strong>: Show the progress of downloads in a notification</li>
 <li>Include website sign-ins in backups</li>
 <li>Tell users what works differently after the update</li>
+<li>Close and update notifications when the site does</li>
+<li>Open a page in the browser and share the plain website address</li>
+<li>Find in page on both engines</li>
+<li>Allow HTTP per app</li>
+<li><strong>core:domain</strong>: Add a proxy per app, kept apart when apps share a session</li>
+<li><strong>core:database</strong>: Store the proxy of an app (database version 10)</li>
+<li><strong>core:pwa</strong>: Fetch icons and manifests through the proxy of the app</li>
+<li><strong>core:engine</strong>: Give the process to one proxy, Tor or the direct route</li>
+<li><strong>feature:webview</strong>: Open apps with a proxy on their own route, or not at all</li>
+<li><strong>feature:settings</strong>: Set a proxy per app, never shared or logged</li>
+<li>Keep the audio of a web app playing in the background</li>
+<li><strong>core:database</strong>: Store the background audio switch</li>
+<li>Let no automatic restart cut off background audio</li>
+<li><strong>feature:onboarding</strong>: Show the 1.5.1 changes on the What&#x27;s New screen</li>
+<li>Hide what sites say in notifications of locked, incognito and Tor apps</li>
+<li><strong>feature:webview</strong>: Hide file names in download notifications of locked, incognito and Tor apps</li>
 </ul>
 <h3 class="release-category">Maintenance</h3>
 <ul>
@@ -318,6 +338,10 @@ h3.release-category {
 <li><strong>deps</strong>: Bump tor-android from 0.4.8.16 to 0.4.8.22</li>
 <li>Leave the GeckoView libraries out of the APK and build one APK per processor type</li>
 <li>Run the core:domain tests too</li>
+<li>Merge the 1.5.1 Tor fixes into main</li>
+<li>Merge the 1.5.1 Tor fixes into the proxy branch</li>
+<li>Merge the proxy branch into background audio</li>
+<li>Merge main into background audio</li>
 </ul>
 <h3 class="release-category">Performance</h3>
 <ul>
@@ -346,6 +370,9 @@ h3.release-category {
 <li><strong>app</strong>: Put a comment back above the function it describes</li>
 <li>Let the client certificate device tests run on Android 17</li>
 <li><strong>app</strong>: Wait for the login to arrive before moving the background session</li>
+<li><strong>app</strong>: Reach the lower control center rows on small screens and start the find in page tests</li>
+<li><strong>app</strong>: Keep the HTTP block out of the ad block test</li>
+<li><strong>app</strong>: Skip the background audio tests on WebViews without support for it</li>
 </ul>
 <h3 class="release-category">Style</h3>
 <ul>
