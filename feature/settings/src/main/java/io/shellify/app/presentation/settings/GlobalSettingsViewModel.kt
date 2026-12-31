@@ -21,7 +21,7 @@ import io.shellify.app.core.theme.ThemeMode
 import io.shellify.app.domain.model.LockType
 import io.shellify.app.domain.model.UserAgentMode
 import io.shellify.app.domain.usecase.GetWebAppsUseCase
-import io.shellify.app.domain.usecase.SaveWebAppUseCase
+import io.shellify.app.domain.usecase.UpdateWebAppUseCase
 import io.shellify.core.ui.R as CoreUiR
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +37,7 @@ data class GlobalSettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val accentColor: Int? = null,
-    val defaultUaMode: UserAgentMode = UserAgentMode.CHROME_MOBILE,
+    val defaultUaMode: UserAgentMode = UserAgentMode.DEFAULT,
     val defaultEngineType: EngineType = EngineType.SYSTEM_WEBVIEW,
     val geckoSafeBrowsing: Boolean = false,
     // Notifications
@@ -69,7 +69,7 @@ class GlobalSettingsViewModel(
     private val themeManager: ThemeManager,
     private val dataCleaner: IsolatedDataCleaner,
     private val getWebApps: GetWebAppsUseCase,
-    private val saveWebApp: SaveWebAppUseCase,
+    private val updateWebApp: UpdateWebAppUseCase,
     private val passwordManager: PasswordManager,
     private val backupSettings: BackupSettings,
     private val backupManager: BackupManager,
@@ -77,6 +77,7 @@ class GlobalSettingsViewModel(
     val geckoEngineManager: GeckoEngineManager,
     val simpleIconsManager: SimpleIconsManager,
     private val onGeckoInstalled: () -> Unit = {},
+    private val restartApp: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GlobalSettingsUiState())
@@ -247,7 +248,7 @@ class GlobalSettingsViewModel(
                     .filter { it.lockType != LockType.NONE }
                     .forEach { app ->
                         dataCleaner.clearApp(app)
-                        saveWebApp(app.copy(lockType = LockType.NONE))
+                        updateWebApp(app.id) { it.copy(lockType = LockType.NONE) }
                     }
                 passwordManager.clearPassword()
                 _state.update { it.copy(showPasswordDialog = false) }
@@ -263,11 +264,7 @@ class GlobalSettingsViewModel(
             } else onWrongPassword()
         }
 
-    fun repinShortcutsAfterRestore() = viewModelScope.launch {
-        getWebApps().first()
-            .filter { it.hasLauncherShortcut }
-            .forEach { app -> PwaShortcutManager.createShortcut(context, app) }
-    }
+    fun repinShortcutsAfterRestore() = viewModelScope.launch { PwaShortcutManager.repinAll(context, getWebApps().first()) }
 
     // ── Backup ────────────────────────────────────────────────────────────────
 
@@ -342,8 +339,9 @@ class GlobalSettingsViewModel(
         val uri = _state.value.importSourceUri ?: return@launch
         _state.update { it.copy(backupRunning = true, showImportPasswordDialog = false) }
         backupManager.restore(password, uri).fold(
-            onSuccess = {
-                _state.update { it.copy(backupRunning = false, restoreComplete = true) }
+            onSuccess = { isRestartNeeded ->
+                // Shows progress until the app ends. The shortcuts follow after the restart.
+                if (isRestartNeeded) restartApp() else _state.update { it.copy(backupRunning = false, restoreComplete = true) }
             },
             onFailure = { e ->
                 _state.update {

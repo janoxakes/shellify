@@ -110,7 +110,7 @@ class GeckoEngineManager(private val context: Context) {
     )
 
     /** Whether the runtime's traffic goes through Tor. Tor sessions must enter it before they open. */
-    var torRouting = GeckoTorRouting().also { it.guard = adBlockAddons }
+    var routing = GeckoRouting().also { it.guard = adBlockAddons }
         internal set
 
     private val prefs: SharedPreferences =
@@ -119,6 +119,8 @@ class GeckoEngineManager(private val context: Context) {
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
+        // Never go from HTTPS to plain HTTP, which Android allows for the whole app.
+        .followSslRedirects(false)
         .build()
 
     private val _installState = MutableStateFlow<GeckoInstallState>(
@@ -177,7 +179,7 @@ class GeckoEngineManager(private val context: Context) {
      * second time throws [IllegalStateException]. The runtime is created lazily on first call and
      * reused thereafter.
      *
-     * This never changes how traffic is routed: that is up to [torRouting], because the route is
+     * This never changes how traffic is routed: that is up to [routing], because the route is
      * shared by all sessions and must not depend on which app happened to ask for the runtime last.
      */
     fun getRuntime(): GeckoRuntime {
@@ -187,7 +189,7 @@ class GeckoEngineManager(private val context: Context) {
         return synchronized(this) {
             runtime ?: runtimeFactory().also {
                 runtime = it
-                torRouting.onRuntimeCreated()
+                routing.onRuntimeCreated()
             }
         }
     }

@@ -19,10 +19,13 @@ import io.shellify.app.domain.model.PwaManifest
 import io.shellify.app.domain.model.TranslateLanguage
 import io.shellify.app.domain.model.UserAgentMode
 import io.shellify.app.domain.model.WebApp
+import io.shellify.app.domain.model.CustomProxy
+import io.shellify.app.domain.model.ProxyType
 import io.shellify.app.domain.usecase.GetCategoriesUseCase
 import io.shellify.app.domain.usecase.GetWebAppByIdUseCase
 import io.shellify.app.domain.usecase.GetWebAppByNameUseCase
 import io.shellify.app.domain.usecase.SaveWebAppUseCase
+import io.shellify.app.domain.usecase.UpdateWebAppUseCase
 import io.shellify.core.ui.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,6 +52,7 @@ class AddViewModelTest {
     private val getWebAppById = mockk<GetWebAppByIdUseCase>()
     private val getWebAppByName = mockk<GetWebAppByNameUseCase>()
     private val saveWebApp = mockk<SaveWebAppUseCase>()
+    private val updateWebApp = mockk<UpdateWebAppUseCase>()
     private val getCategories = mockk<GetCategoriesUseCase>()
     private val analyzer = mockk<PwaAnalyzer>(relaxed = true)
     private val faviconFetcher = mockk<FaviconFetcher>(relaxed = true)
@@ -68,6 +72,10 @@ class AddViewModelTest {
         every { passwordManager.passwordHash } returns MutableStateFlow(null)
         coEvery { getWebAppByName(any()) } returns null
         coEvery { saveWebApp(any()) } returns 1L
+        // Changes the stored app, as the real one does. What it stores is passed to saveWebApp.
+        coEvery { updateWebApp(any(), any()) } coAnswers {
+            getWebAppById(firstArg())?.let(secondArg<(WebApp) -> WebApp>())?.also { saveWebApp(it) }
+        }
     }
 
     @After
@@ -80,6 +88,7 @@ class AddViewModelTest {
         getWebAppById = getWebAppById,
         getWebAppByName = getWebAppByName,
         saveWebApp = saveWebApp,
+        updateWebApp = updateWebApp,
         getCategories = getCategories,
         analyzer = analyzer,
         faviconFetcher = faviconFetcher,
@@ -227,6 +236,74 @@ class AddViewModelTest {
         assertFalse(vm.uiState.value.saved)
     }
 
+    // ── allow HTTP ─────────────────────────────────────────────────────────────
+
+    /** Saves [url] and returns the app that was stored, or null if the form refused it. */
+    private fun saved(url: String, allowHttp: Boolean = false): WebApp? {
+        val stored = mutableListOf<WebApp>()
+        coEvery { saveWebApp(capture(stored)) } returns 1L
+        coEvery { getWebAppById(1L) } returns WebApp(id = 1L, name = "App", url = url)
+        val vm = newVm()
+        vm.setName("App")
+        vm.setUrl(url)
+        vm.setAllowHttp(allowHttp)
+        vm.save()
+        return stored.firstOrNull()
+    }
+
+    @Test
+    fun `an http address is saved once HTTP is allowed`() = runTest {
+        assertNull(saved("http://192.168.1.10:8123"))
+
+        val app = saved("http://192.168.1.10:8123", allowHttp = true)
+        assertEquals("http://192.168.1.10:8123", app?.url)
+        assertEquals(true, app?.allowHttp)
+    }
+
+    @Test
+    fun `an address without a scheme becomes https even when HTTP is allowed`() = runTest {
+        assertEquals("https://example.com", saved("example.com", allowHttp = true)?.url)
+    }
+
+    @Test
+    fun `an http address on this device needs no switch`() = runTest {
+        val app = saved("http://localhost:8080/tools.html")
+        assertEquals("http://localhost:8080/tools.html", app?.url)
+        assertEquals(false, app?.allowHttp)
+    }
+
+    @Test
+    fun `a scheme in capitals is saved in lower case and follows the same rule`() = runTest {
+        assertNull(saved("HTTP://Example.com/Path"))
+        assertEquals("http://Example.com/Path", saved("HTTP://Example.com/Path", allowHttp = true)?.url)
+        assertEquals("https://Example.com/Path", saved("HTTPS://Example.com/Path")?.url)
+    }
+
+    @Test
+    fun `the switch is offered for an http address, clears the error and can be turned off again`() {
+        val vm = newVm()
+        vm.setUrl("https://example.com")
+        assertFalse(vm.uiState.value.showAllowHttp)
+
+        vm.setUrl("http://example.com")
+        assertTrue(vm.uiState.value.showAllowHttp)
+        vm.save()
+        assertNotNull(vm.uiState.value.urlError)
+
+        vm.setAllowHttp(true)
+        assertNull(vm.uiState.value.urlError)
+        vm.setUrl("https://example.com")
+        assertTrue(vm.uiState.value.showAllowHttp)
+    }
+
+    @Test
+    fun `editing an app shows its switch`() = runTest {
+        coEvery { getWebAppById(3L) } returns WebApp(id = 3L, name = "App", url = "http://example.com", allowHttp = true)
+        val vm = newVm(appId = 3L)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.allowHttp)
+    }
+
     // ── fetchIcon validation ───────────────────────────────────────────────────
 
     @Test
@@ -335,6 +412,7 @@ class AddViewModelTest {
             getWebAppById = getWebAppById,
             getWebAppByName = getWebAppByName,
             saveWebApp = saveWebApp,
+            updateWebApp = updateWebApp,
             getCategories = getCategories,
             analyzer = analyzer,
             faviconFetcher = faviconFetcher,
@@ -434,6 +512,7 @@ class AddViewModelTest {
             getWebAppById = getWebAppById,
             getWebAppByName = getWebAppByName,
             saveWebApp = saveWebApp,
+            updateWebApp = updateWebApp,
             getCategories = getCategories,
             analyzer = analyzer,
             faviconFetcher = faviconFetcher,
@@ -461,6 +540,7 @@ class AddViewModelTest {
             getWebAppById = getWebAppById,
             getWebAppByName = getWebAppByName,
             saveWebApp = saveWebApp,
+            updateWebApp = updateWebApp,
             getCategories = getCategories,
             analyzer = analyzer,
             faviconFetcher = faviconFetcher,
@@ -504,15 +584,45 @@ class AddViewModelTest {
     }
 
     @Test
-    fun `preview is not offered for a saved Tor or incognito app`() = runTest {
+    fun `preview is not offered for a saved app with Tor, a proxy or incognito`() = runTest {
         val app = WebApp(id = 1L, name = "Example", url = "https://example.com")
-        listOf(app.copy(useTor = true), app.copy(alwaysIncognito = true)).forEach { saved ->
+        val proxy = CustomProxy(ProxyType.SOCKS5, "proxy.test", 1080)
+        listOf(app.copy(useTor = true), app.copy(alwaysIncognito = true), app.copy(customProxy = proxy)).forEach { saved ->
             coEvery { getWebAppById(1L) } returns saved
             val vm = newVm(appId = 1L)
             vm.run()
             assertFalse(vm.uiState.value.canPreview)
             assertNull(vm.uiState.value.previewUrl)
         }
+    }
+
+    @Test
+    fun `editing an app keeps its proxy`() = runTest {
+        val proxy = CustomProxy(ProxyType.HTTP, "proxy.test", 3128, "user", "secret")
+        coEvery { getWebAppById(1L) } returns WebApp(id = 1L, name = "Example", url = "https://example.com", customProxy = proxy)
+        val vm = newVm(appId = 1L)
+        advanceUntilIdle()
+
+        vm.save()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { saveWebApp(match { it.customProxy == proxy }) }
+    }
+
+    @Test
+    fun `editing an app keeps a proxy that was set after the form was opened`() = runTest {
+        val app = WebApp(id = 1L, name = "Example", url = "https://example.com")
+        val proxy = CustomProxy(ProxyType.HTTP, "proxy.test", 3128)
+        coEvery { getWebAppById(1L) } returns app
+        val vm = newVm(appId = 1L)
+        advanceUntilIdle()
+        coEvery { getWebAppById(1L) } returns app.copy(customProxy = proxy)
+
+        vm.setName("Renamed")
+        vm.save()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { saveWebApp(match { it.customProxy == proxy && it.name == "Renamed" }) }
     }
 
     @Test

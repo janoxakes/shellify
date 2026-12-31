@@ -1,6 +1,6 @@
 # `core:engine`
 
-> Browser engine abstraction layer supporting System WebView and Mozilla GeckoView, with Tor proxy integration via Guardian Project tor-android
+> Browser engine abstraction layer supporting System WebView and Mozilla GeckoView, with Tor via Guardian Project tor-android and a proxy per app
 
 ## Overview
 
@@ -24,6 +24,7 @@
 | `BrowserEngineCallback` | Callback interface for page load progress, network errors, DOM change events, and network request interception (`onRequestIntercepted(url, blocked)`). |
 | `GeckoViewEngine` | `BrowserEngine` implementation backed by Mozilla GeckoView. `reload()` loads the requested address again while no page has been shown yet. |
 | `SystemWebViewEngine` | `BrowserEngine` implementation backed by `android.webkit.WebView`. |
+| `WebViewPageFinder` / `GeckoPageFinder` | Find in page for each engine, behind `BrowserEngine.findInPage()`, `findNext()` and `clearFind()`. |
 | `PullToRefreshGate` | Decides per touch gesture whether pull-to-refresh may start. The gesture belongs to the page until the engine reports that nothing under the finger could scroll up. |
 | `PullAwareWebView` / `PullAwareGeckoView` | Engine views that feed the gate: Chromium's leftover overscroll (`overScrollBy`) and GeckoView's `InputResultDetail`. Exposed to the host through `BrowserEngine.canScrollUp()`. |
 | `FontScaledWebView` | Base of the page and popup WebViews. Applies a system font size change to a live page; WebView itself reads the font scale only on creation. |
@@ -33,6 +34,7 @@
 | `GeckoEngineManager` | Downloads GeckoView (version in `GECKO_VERSION`) from `maven.mozilla.org`; detects the ABI the app runs as (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`); SHA-256 verifies the downloaded AAR; extracts native `.so` libraries to `filesDir/gecko_engine/lib/$abi/`; exposes a `StateFlow<GeckoInstallState>` for UI observation. |
 | `GeckoLibraries` | The ABI this process runs as, and the order in which the GeckoView libraries are loaded. |
 | `GeckoInstallCheck` | Tells whether an installed GeckoView is complete and of the version the app was built for. Loads nothing. |
+| `ChromeUserAgent.kt` | What a System WebView sends for each `UserAgentMode`, and `installedChromeVersion()` for the rest of the app. See [User agent](#user-agent). |
 | `WebViewManager` | Applies Shellify's settings to a `WebView`: JavaScript, storage, user agent, popups, cookies, no mixed content, passkeys. |
 | `FileChooserRequest` | One `<input type="file">` request, engine-neutral: MIME types, single/multiple, and `resolve(uris)` / `cancel()`, which answer the engine exactly once. |
 | `GeckoFilePromptDelegate` | GeckoView `PromptDelegate` for file prompts. Every other prompt type keeps GeckoView's default handling. |
@@ -40,6 +42,8 @@
 | `WebViewCertificateGuard` | Keeps WebView's process-wide client certificate list to one app at a time. |
 | `GeckoCertificatePromptDelegate` | GeckoView `PromptDelegate` for certificate requests. `GeckoFilePromptDelegate` extends it. |
 | `PasskeySupport` | Turns WebAuthn on for each engine only where Android's Credential Manager can answer. |
+| `PageAudio` / `AudioCommand` | What a page plays, and what can be asked of it, the same for both engines. See *Background audio*. |
+| `PlainHttpGuard` | Keeps one engine from opening plain HTTP pages, unless its app allows it. See *Plain HTTP*. |
 | `UploadCopyStore` | Private, temporary copies of picked files for GeckoView (`cacheDir/webview_uploads/`). |
 | `AdBlocker` | Blocks sub-resources in the System WebView engine. `shouldBlock(request, trackerBlockingEnabled)` returns an empty response for a blocked address, or null. Never blocks the main page. |
 | `AdBlockFilterCache` | The rules, in memory: a small built-in set of ad hosts and address patterns, plus the tracker hosts from `assets/easyprivacy_domains.txt`. Nothing is downloaded or saved. |
@@ -56,6 +60,18 @@ NotInstalled → Downloading → Installing → Installed(verified)
 All native libraries of GeckoView are left out of the APK (`packaging { jniLibs }` in `app/build.gradle.kts`). They come with the download and are loaded from there. `GeckoLibraries` keeps the load order: the linker does not search the download folder, so each library must be loaded after the ones it needs. At startup `GeckoNativeLoader` loads them only when the installed version is `GECKO_VERSION`: a loaded library stays in memory until the process ends, so an old one would make a newly installed version crash. When GeckoView is updated, compare the exclusion list and the load order with the new AAR.
 
 The app only accepts `GECKO_VERSION`, because its Kotlin code is compiled against that version. It never offers a newer one: a GeckoView update always comes with an app update.
+
+## User agent
+
+Websites such as YouTube compare the user agent with the real engine and stop working when they differ, so no Chrome version is written into the code.
+
+| `UserAgentMode` | System WebView | GeckoView |
+|---|---|---|
+| `DEFAULT` | Chrome (mobile) in the version of the WebView. Never the raw one: its `; wv` marker stops the Google sign-in, and it names the device. If the WebView names no Chrome version, its own user agent stays. | Gecko's own |
+| `CHROME_MOBILE`, `CHROME_DESKTOP` | Chrome in the version of the WebView | Chrome in the version of the installed WebView. The engine is still Gecko, so a website may refuse it. |
+| `SAFARI_MOBILE` | Fixed | Fixed |
+
+The client hints (`Sec-CH-UA`) are left to the WebView.
 
 ## Dependencies
 
@@ -129,7 +145,7 @@ stateDiagram-v2
 | Tracker hosts | Bundled in `assets/easyprivacy_domains.txt` |
 | Native libs in APK | All GeckoView libraries are excluded via `packaging { jniLibs { excludes } }`; the Tor library is included |
 
-**Consumers:** `app` (GeckoEngineManager init on startup), `feature:webview` (engine selection + Tor routing), `feature:settings` (engine toggle + Tor toggle), `feature:add` (site preview).
+**Consumers:** `app` (GeckoEngineManager init on startup), `feature:webview` (engine selection + routing), `feature:settings` (engine toggle + Tor toggle), `feature:add` (site preview).
 
 ## Popup Windows (OAuth / "Sign in with Google")
 
@@ -139,6 +155,13 @@ OAuth and SSO flows open their consent screen in a popup via `window.open()` / `
 - **GeckoView**: `GeckoViewEngine.onNewSession` returns a new **unopened** child `GeckoSession` built from the parent's settings (per the GeckoView contract; GeckoView opens it). The child inherits the parent `contextId`, so cookies/storage are shared automatically. `ContentDelegate.onCloseRequest` dismisses the popup.
 
 The engine creates the popup view and asks the host to display it via `BrowserEngineCallback.onShowPopup(view)` / `onClosePopup(view)`. `BrowserEngine.closeTopPopup()` lets the host (e.g. back-press) dismiss the topmost popup, tearing down its session. Popups are also destroyed with the engine. The shared `isExternalScheme(url)` guard keeps http(s) navigation (including `accounts.google.com` redirects) inside the popup and hands non-http schemes to the host.
+
+## Find in page
+
+`BrowserEngine.findInPage()` searches the open page and highlights every match. `FindInPageResult` says which match is selected, counted from 1, and how many there are.
+
+- **System WebView** reports numbers that still grow while it counts. Only the final ones are passed on.
+- **GeckoView** stops counting at 1000 matches and then gives no total. The result says `hasMore`. The highlighting is switched on after each search, because a page forgets the setting when it was made before its first one.
 
 ## File Uploads (`<input type="file">`)
 
@@ -184,12 +207,29 @@ Both engines turn a download into a `DownloadRequest` and pass it to `BrowserEng
 - **GeckoView**: `onExternalResponse` already holds the response, also for `blob:` and `data:` links. `StreamContent` copies that stream and nothing is requested again, so Tor, cookies and one-time links behave as in the page.
 - **System WebView**: a `DownloadListener` only gets the address, so the file is requested again. `HttpContent` sends the cookies of the web app's own profile (not the global cookie jar), its user agent and the referrer. It uses `HttpURLConnection`, follows redirects itself so each host gets only its own cookies, and adds no `OkHttpClient`. `BlobContent` reads `blob:` links through the page and `DataUrlContent` decodes `data:` links.
 - **Tor**: System WebView has no download listener for Tor apps, because the second request would bypass Tor. Tor downloads work on GeckoView only.
+- **Progress**: `PublicDownloadStore.save` reports the bytes written and `DownloadContent.expectedSize`. The size stays unknown when the server does not send it, or when Gecko unpacks a compressed response.
 - **File names** come from the server or page and pass through `downloadFileName`, which removes folders and characters that are not allowed.
 - **Storage**: `MediaStore` on Android 10 and later; the public folder with `WRITE_EXTERNAL_STORAGE` on Android 8 and 9.
 - **Popups** that never showed a page are closed when their download starts or, on GeckoView, when their load fails.
 - **Older System WebViews** without `DOCUMENT_START_SCRIPT` (seen on version 91) get the page script in `onPageStarted` instead. Without it, page-made files lose their name and a revoked `blob:` link can't be read. Files offered while the page is still loading, or inside an iframe, are not covered there.
 
 Known limits on System WebView: files generated by a form post and one-time links can fail because of the second request, a server error on a `<a download>` link is not reported by WebView, and the name in the `download` attribute is ignored for normal links.
+
+## Plain HTTP
+
+Android can only allow plain HTTP for all of Shellify, so both engines check every address with `isPlainHttpBlocked` (`core:domain`). `applyAllowHttp(app)` takes over the setting of the app, also while a page is open.
+
+- A blocked page is reported with `BrowserEngine.ERROR_HTTP_BLOCKED` and never replaces the page before it. Going back therefore only calls `onBlockedPageLeft()`: the host shows the old page, nothing loads.
+- `reload()` tries the blocked page again. A popup that wants to open one is closed.
+- Links, redirects, frames and downloads are checked too. An `http://` link is blocked even if the site would have sent the browser on to HTTPS.
+- On an HTTPS page neither engine loads HTTP scripts or frames, with or without the setting.
+
+What is not covered while the setting is off:
+
+- GeckoView has no hook for images and scripts. An HTTP page that is allowed anyway (localhost, `.onion`) can load them over HTTP from other hosts; System WebView blocks that.
+- System WebView reports a redirect after a sent form only when the page starts, so that request may already be on its way when the page is stopped.
+- WebSockets (`ws://`) are not checked.
+- After the setting is turned off, going back in GeckoView can still show an HTTP page that was opened before.
 
 ## Passkeys (WebAuthn)
 
@@ -200,6 +240,33 @@ Both engines send passkey requests to Android's Credential Manager (Android 14+)
   **Known limit:** GeckoView 140 also takes that fallback when Credential Manager returns no passkey, for example because no provider has a matching one or Google refused Shellify. On an emulator with only Google Play services, the sign-in was still pending after 90 seconds. Registration ended with an error at once.
 
 Each provider decides whether it trusts Shellify as a browser. Bitwarden asks the user once; Google Password Manager needs an approval from Google for the package name and signing certificate. Without it, registration fails at once with `NotReadableError`, and logcat shows `rejecting asserted origin` (confirmed on a Pixel with Android 17). The "use another device" option goes through the same check. The root README lists which password managers are expected to work and how to set up Bitwarden: keep that table current. Passkeys belong to the provider, not to a Shellify app: two isolated apps on the same site can use the same passkey.
+
+## Notifications (GeckoView)
+
+`GeckoNotificationDelegate` hands the notifications of all sites to one `BrowserEngineCallback`: `onNotificationReceived` for a new one or a replacement, `onNotificationClosed` when the site calls `close()`. It is set on the `GeckoRuntime`, so the engine or service that set it last gets everything.
+
+Gecko 140 does not pass on the tag the site chose, but a hash of origin, context id and tag (or a random id). It is never empty, and the same value means the same notification. Gecko does not say whether the site set `renotify`, so every replacement alerts again. Closing or leaving the page closes no notifications.
+
+## Background audio
+
+With `WebApp.backgroundAudioEnabled` an engine reports what its page plays (`onAudioChanged(PageAudio)`), takes commands (`controlAudio`), and can keep the page visible while it is out of sight (`keepInFront`). The host decides when, see `feature/webview/README.md`. Without the option nothing of this is attached.
+
+| | System WebView | GeckoView 140 |
+|---|---|---|
+| In the background without this | Audio goes on, media with a picture is paused by Chromium. The process can be frozen at any time | Media goes on, but the page is told that it is hidden. The process can be frozen at any time |
+| Reports playback | `AudioPageScript`, a page script that also supplies the Media Session API, which WebView switches off | `MediaSession.Delegate` (`GeckoAudio`) |
+| `keepInFront` | Hides the change of window visibility from the WebView | Keeps the session active when its surface goes away |
+| Audio focus | Taken by Chromium itself (`hasOwnAudioFocus`) | Not taken, so the host does |
+| Unplugged headphones | Not handled, so the host does | Not handled, so the host does |
+
+`PageAudioSources` picks one player when the page, its frames and popups have several.
+
+Known limits:
+
+- Only audio and video elements count, not sound made with Web Audio alone. Muted media and sounds shorter than 3 seconds are ignored.
+- System WebView needs `DOCUMENT_START_SCRIPT` and `WEB_MESSAGE_LISTENER` (version 88 or so). A player inside a shadow DOM is missed when the user starts it with the browser's own controls.
+- A page trusts nothing here, and neither does Shellify: a page can report any title, so titles are cut and shown as text only.
+- An open System WebView page has to load again after the option is turned on.
 
 ## Safe Browsing (GeckoView)
 
@@ -251,7 +318,7 @@ An option in the global settings, shown once GeckoView is installed: the built-i
 - A loaded page is not reloaded when another app comes to the front. Changing the switch in the app does reload.
 - Changes run one after another and each one reads the wanted state again, so after quick switching the last app in front decides.
 - **Incognito apps** never get an add-on: its storage is shared by all apps. They keep Gecko's tracking protection.
-- **Tor:** `GeckoTorRouting.Guard` turns the add-ons off, and confirms that, before the route changes. If that fails, the Tor app is not opened (`ERROR_TOR_ROUTING`). They stay off for all apps until the process ends, and cannot be installed or updated in that time.
+- **Tor and proxies:** `GeckoRouting.Guard` turns the add-ons off, and confirms that, before the route changes. If that fails, the app is not opened (`ERROR_TOR_ROUTING`, `ERROR_PROXY_ROUTING`). They stay off for all apps until the process ends, and cannot be installed or updated in that time.
 
 **Requests:** none before the user chooses an add-on. See the table in `docs/legal/privacy.md`. Shellify never updates an add-on by itself; the add-ons update their filter lists while they are on. Gecko answers an update check with "nothing newer" also when the check failed, so the settings only say that no update was found.
 
@@ -301,7 +368,7 @@ A *session* is any object that stands for something using Tor: the ViewModel of 
 |--------|-------------|
 | `ensureStarted(session, keepIdentity)` | Registers the session and starts TorService if it is not running |
 | `awaitReady(session, timeoutMs, keepIdentity)` | Same, but suspends until the first circuit; returns false on failure or timeout |
-| `release(session)` | Ends the session. The daemon stops with the last one only if no Tor app was let in (`GeckoTorRouting.isTor`); otherwise it runs until the process ends |
+| `release(session)` | Ends the session. The daemon stops with the last one only if no Tor app was let in (`GeckoRouting.isTor`); otherwise it runs until the process ends |
 | `retry()` | Replaces a daemon that failed or hangs |
 | `isSharedByAllApps: StateFlow<Boolean>` | Whether plain Gecko apps depend on Tor too, because a Tor app was used in this process |
 | `newIdentity()` | Restarts the daemon, so that all apps get new circuits |
@@ -319,17 +386,36 @@ A *session* is any object that stands for something using Tor: the ViewModel of 
 - One daemon at a time. TorService does not wait for its daemon to end, and its broadcasts do not say which daemon they are about. Before a new one is bound, the old one is asked to stop (it then saves its entry relay) and the `:tor` process is ended. The new status receiver is registered only after that, so it cannot hear the old daemon.
 - TorService is only bound, never started, and has no notification of its own. A started service is sticky: Android would bring the daemon back after the process has ended.
 
-### GeckoTorRouting: one route for all Gecko apps
+### GeckoRouting: one route for all Gecko apps
 
-GeckoView allows one `GeckoRuntime` per process and has no proxy setting per session, so all GeckoView apps share one route. The rule is fail closed: **once a Tor app was let in, every GeckoView app goes through Tor until the process ends**, plain apps included. A plain app may be slower, sites may block it, and it has no connection when Tor is down, but a Tor app never goes out directly.
+GeckoView allows one `GeckoRuntime` per process and has no proxy setting per session, so all GeckoView apps share one route. The first app decides it, until the process ends:
 
-- `enter()` applies the proxy as Gecko preferences (`GeckoPreferenceController`), reads every value back, and only then returns true. Until then a Tor session is neither opened nor loaded; on false, the direct route is restored and `GeckoViewEngine` reports `ERROR_TOR_ROUTING`.
+| The process is | Plain app | Tor app | App with a proxy (`WebApp.customProxy`) |
+|---|---|---|---|
+| direct | opens | opens, and moves everything to Tor | refused |
+| on Tor | opens, on Tor | opens | refused |
+| on a proxy | refused | refused | opens only with the same proxy and login |
+
+Refused means that no session is opened and nothing is requested: `GeckoViewEngine` reports `ERROR_ROUTE_TAKEN`, and `feature:webview` restarts the process. `isTaken(route)` answers the same question in advance.
+
+- `enter()` applies the route as Gecko preferences (`GeckoPreferenceController`), reads every value back, and only then returns `RouteEntry.READY`. Until then a Tor or proxy session is neither opened nor loaded. On `REFUSED`, the direct route is restored and `GeckoViewEngine` reports `ERROR_TOR_ROUTING` or `ERROR_PROXY_ROUTING`. If even that fails, no app of any kind gets in before a restart.
+- The Tor or proxy app that starts the runtime reserves its route right then (`reserve()` in `createView()`), before it is unlocked or Tor is connected, because Gecko sends requests of its own from the start. Between the creation of the runtime and the first preference a few of them may still go out directly; no page is involved. Reserved Tor has no port, so those requests simply fail. A reserved route decides nothing: until the app calls `enter()` it has opened no session, so an app with another route may still take the process, a plain app after the direct route is restored. The Tor daemon also stops if the app closes before that.
+- **Once a Tor app was let in, every GeckoView app goes through Tor until the process ends**, plain apps included. A plain app may be slower, sites may block it, and it has no connection when Tor is down, but a Tor app never goes out directly.
+- A plain app does not move to the proxy of another app: that would show its traffic to whoever runs the proxy.
 - While no daemon of ours is connected, Gecko is pointed at port 1, which no Android app can open. Otherwise another app that took the old port would receive the traffic.
-- There is no way back after that: not when the last Tor app closes, not when Tor is switched off for it, not when the daemon fails. A closed app leaves service workers and unfinished requests behind (measured: up to a minute after closing), and Gecko sends those by whatever route is set at that moment.
+- There is no way back once an app was let in: not when the last Tor app closes, not when Tor is switched off for it, not when the daemon fails. A closed app leaves service workers and unfinished requests behind (measured: up to a minute after closing), and Gecko sends those by whatever route is set at that moment.
 - The preferences go to Gecko's default branch, which is not saved in the profile: a process killed in Tor mode starts again with a direct route.
-- In Tor mode WebRTC, WebTransport and HTTP/3 are off, because they use UDP, which Tor cannot carry. This also applies to plain apps.
+- With Tor or a proxy, WebRTC, WebTransport and HTTP/3 are off, because they use UDP, which would go around it. On Tor this also applies to plain apps.
+- With Tor or a proxy, everything in `bypassPrefs` is off, because it would reach the internet without Gecko's proxy. An app is refused if Gecko keeps any of it on.
+- With Tor or a proxy, Gecko's player for HLS streams (`media.hls.enabled`) is off too. It is an Android player (`GeckoHlsPlayer`) that opens connections of its own and knows no Gecko proxy, so the audio of a radio station would go out directly. Sites that play a stream with a script such as hls.js should work, because Gecko loads the parts itself. A page that has only a bare `.m3u8` link plays nothing, neither sound nor video.
+- With Tor or a proxy, speech synthesis (`media.webspeech.synth.enabled`) is off: the text goes to the speech engine of the device, another app with connections of its own.
+- DRM media plays in no GeckoView app: `NotificationDelegateFactory` does not allow it, so Gecko never creates an Android DRM session. That matters here, because `GeckoMediaDrmBridgeV21` fetches a device certificate without Gecko's proxy. With Tor or a proxy `media.eme.enabled` is off as a second barrier.
+- Before Gecko is updated, look for code that connects without Gecko's proxy (Java networking in the AAR, other apps that get data of a page) and add its preference to `bypassPrefs`.
 - Do not go back to the JVM properties `socksProxyHost`/`socksProxyPort`: Gecko reads them again for each connection, so clearing them for a plain app sent the traffic of open Tor apps out directly.
 - Loopback addresses are never proxied, which is Gecko's default.
+- **Unreachable proxy:** `failover_direct` and `allow_bypass` are off, so requests fail with Gecko's own error (`ERROR_PROXY_CONNECTION_REFUSED`, `ERROR_UNKNOWN_PROXY_HOST`).
+- **DNS:** Gecko sends host names to a SOCKS5 proxy and looks up nothing itself. For an HTTP proxy it would still prefetch names, so the SOCKS host is set there too, without a port: Gecko then forbids local lookups and uses the HTTP proxy only. The name of the proxy itself is looked up on the device.
+- **Login:** Gecko has no setting for a SOCKS5 login, so `CustomProxy.login` is null there. An HTTP proxy asks with status 407, which `GeckoCertificatePromptDelegate` and `GeckoFilePromptDelegate` answer once from `GeckoRouting.appProxy`. A proxy of the whole device is not theirs: its question is left to Gecko, as without them. A refused login, or a proxy that asks although none is stored, cancels the load with `ERROR_PROXY_LOGIN`. With Basic, the login travels to the proxy in clear text.
 
 The regression test is `app/src/androidTest/java/io/shellify/app/e2e/TorRoutingE2ETest.kt`.
 

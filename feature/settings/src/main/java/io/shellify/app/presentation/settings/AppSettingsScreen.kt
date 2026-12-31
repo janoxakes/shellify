@@ -31,6 +31,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
@@ -56,6 +57,8 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Http
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -128,6 +131,8 @@ import io.shellify.app.domain.model.TranslateLanguage
 import io.shellify.app.domain.model.WebApp
 import io.shellify.app.presentation.settings.components.ClientCertificateRows
 import io.shellify.app.presentation.settings.components.DndRangeRow
+import io.shellify.app.presentation.settings.components.ProxyDialogs
+import io.shellify.app.presentation.settings.components.ProxyRow
 import io.shellify.app.presentation.settings.components.TimePickerHourDialog
 import io.shellify.app.presentation.share.AppShareSheet
 import io.shellify.app.presentation.components.SimpleIconPickerSheet
@@ -213,6 +218,7 @@ fun AppSettingsScreen(
                 // Tor identity rotation delegates to the caller (Activity/NavHost) which owns
                 // the TorManager instance. Activities may access core:* directly per CLAUDE.md.
                 AppSettingsCommand.NewTorIdentity -> onNewTorIdentity()
+                is AppSettingsCommand.ShowMessage -> Toast.makeText(context, command.textRes, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -494,6 +500,20 @@ fun AppSettingsScreen(
                     icon = { Icon(Icons.Default.Refresh, null) },
                 )
                 CardDivider()
+                ToggleListItem(
+                    label = stringResource(R.string.settings_background_audio),
+                    checked = app.backgroundAudioEnabled,
+                    onToggle = viewModel::toggleBackgroundAudio,
+                    icon = { Icon(Icons.Default.Headphones, null) },
+                    supportingContent = {
+                        Text(
+                            stringResource(R.string.settings_background_audio_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+                CardDivider()
                 ListItem(
                     headlineContent = {
                         Text(
@@ -644,6 +664,20 @@ fun AppSettingsScreen(
                     )
                     CardDivider()
                 }
+                ToggleListItem(
+                    label = stringResource(R.string.settings_allow_http),
+                    checked = app.allowHttp,
+                    onToggle = viewModel::toggleAllowHttp,
+                    icon = { Icon(Icons.Default.Http, null) },
+                    supportingContent = {
+                        Text(
+                            stringResource(R.string.settings_allow_http_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+                CardDivider()
                 ListItem(
                     leadingContent = {
                         Icon(
@@ -713,14 +747,14 @@ fun AppSettingsScreen(
                 onSelect = viewModel::setEngineType,
             )
 
-            val uaFollowGlobal = stringResource(R.string.settings_user_agent_follow_global, state.defaultUaMode.label)
+            val uaFollowGlobal = stringResource(R.string.settings_user_agent_follow_global, stringResource(state.defaultUaMode.labelRes))
             var showUaSheet by remember { mutableStateOf(false) }
             SurfaceCard {
                 ListItem(
                     headlineContent = {
                         Text(stringResource(R.string.settings_user_agent), style = MaterialTheme.typography.bodyMedium)
                     },
-                    supportingContent = { Text(app.uaMode?.label ?: uaFollowGlobal) },
+                    supportingContent = { Text(app.uaMode?.let { stringResource(it.labelRes) } ?: uaFollowGlobal) },
                     trailingContent = {
                         TextButton(onClick = { showUaSheet = true }) { Text(stringResource(R.string.common_change)) }
                     },
@@ -786,6 +820,8 @@ fun AppSettingsScreen(
                         modifier = Modifier.clickable { viewModel.onNewTorIdentity() },
                     )
                 }
+                CardDivider()
+                ProxyRow(app, onEdit = viewModel::openProxyForm, onTurnOff = viewModel::requestProxyOff)
                 CardDivider()
                 ListItem(
                     leadingContent = { Icon(Icons.Default.Dns, contentDescription = null) },
@@ -879,6 +915,8 @@ fun AppSettingsScreen(
                 isDestructive = true,
             )
         }
+
+        ProxyDialogs(state, viewModel)
 
         if (state.showDeleteDialog) {
             ConfirmDialog(

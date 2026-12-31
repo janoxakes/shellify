@@ -151,11 +151,15 @@
     <string name="settings_always_incognito_desc">كل جلسة مؤقتة. لا يتم حفظ أي بيانات</string>
     <string name="settings_tracker_blocking">حجب أدوات التتبع</string>
     <string name="settings_tracker_blocking_desc">يحجب نطاقات التتبع المعروفة بالإضافة إلى الإعلانات</string>
+    <string name="settings_allow_http">السماح بـ HTTP</string>
+    <string name="settings_allow_http_desc">يتيح لهذا التطبيق تحميل صفحات دون تشفير. يمكن لآخرين على الشبكة قراءتها وتغييرها</string>
     <string name="settings_adblock">حجب الإعلانات</string>
     <string name="settings_translate">الترجمة التلقائية</string>
     <string name="settings_translate_configure">تكوين اللغة</string>
     <string name="settings_translate_lang">لغة الترجمة</string>
     <string name="settings_swipe_to_refresh">اسحب للتحديث</string>
+    <string name="settings_background_audio">الصوت في الخلفية</string>
+    <string name="settings_background_audio_desc">يستمر التشغيل عند إطفاء الشاشة أو فتح تطبيق آخر. يستهلك المزيد من البطارية</string>
     <string name="settings_shortcut">الاختصار</string>
     <string name="settings_create_shortcut">إضافة إلى الشاشة الرئيسية</string>
     <string name="settings_create_shortcut_desc">إنشاء اختصار على مشغِّل التطبيقات</string>
@@ -307,7 +311,7 @@
     <string name="global_settings_import_password_dialog_title">أدخل كلمة مرور النسخ الاحتياطي</string>
     <string name="global_settings_import_password_dialog_desc">أدخل كلمة المرور المستخدمة عند إنشاء هذه النسخة الاحتياطية.</string>
     <string name="global_settings_restore_confirm_title">استعادة النسخة الاحتياطية؟</string>
-    <string name="global_settings_restore_confirm_body">سيؤدي هذا إلى استبدال جميع بيانات التطبيق الحالية (التطبيقات والفئات والإعدادات والأيقونات) بمحتويات ملف النسخة الاحتياطية. لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="global_settings_restore_confirm_body">سيؤدي هذا إلى استبدال جميع بيانات التطبيق الحالية (التطبيقات والفئات والإعدادات والأيقونات) بمحتويات ملف النسخة الاحتياطية. إذا كانت النسخة تتضمن عمليات تسجيل الدخول إلى المواقع، فستحل محل عملياتك وسيُعاد تشغيل Shellify. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="global_settings_backup_result_title">النسخ الاحتياطي</string>
     <string name="settings_backup_error_no_password">عيِّن كلمة مرور للنسخ الاحتياطي أولاً</string>
     <string name="settings_backup_error_no_folder">حدِّد مجلد النسخ الاحتياطي أولاً</string>
@@ -336,7 +340,7 @@
     <string name="categories_icon_label">الأيقونة</string>
     <string name="categories_color_label">اللون</string>
     <string name="categories_shared_space_label">مساحة مشتركة</string>
-    <string name="categories_shared_space_desc">التطبيقات في هذه الفئة تتشارك مساحة واحدة. تُشارَك بينها عمليات تسجيل الدخول والبيانات. تبقى تطبيقات التصفح الخاص وتطبيقات Tor منفصلة.</string>
+    <string name="categories_shared_space_desc">التطبيقات في هذه الفئة تتشارك مساحة واحدة. تُشارَك بينها عمليات تسجيل الدخول والبيانات. تبقى تطبيقات التصفح الخاص والتطبيقات التي تستخدم Tor أو بروكسي منفصلة.</string>
     <string name="categories_add_button">إضافة</string>
     <string name="categories_save_button">حفظ</string>
     <string name="categories_suggestion_media">وسائط</string>
@@ -435,6 +439,7 @@
     <string name="share_copy_link">نسخ الرابط</string>
     <string name="share_button">مشاركة</string>
     <string name="share_copy_app_link">نسخ رابط التطبيق</string>
+    <string name="share_website_address">مشاركة عنوان الموقع</string>
     <string name="link_dispatcher_chooser_title">فتح باستخدام</string>
     <string name="link_dispatcher_no_match_title">لا توجد تطبيقات مطابقة</string>
     <string name="link_dispatcher_open_temporarily">فتح مؤقتًا</string>
@@ -444,7 +449,7 @@
     <string name="icon_fetch_tor_unavailable">Tor غير متصل، لذلك لم يُرسَل أي طلب. حاول مرة أخرى بعد قليل.</string>
     <string name="error_shortcut_failed">تعذَّر إنشاء الاختصار</string>
     <string name="add_url_error_blank">يرجى إدخال رابط</string>
-    <string name="add_url_error_http">استخدم HTTPS بدلاً من HTTP</string>
+    <string name="add_url_error_http">HTTP غير مشفّر. استخدم HTTPS، أو فعّل «السماح بـ HTTP» أدناه</string>
     <string name="add_name_error_blank">يرجى إدخال اسم</string>
     <string name="settings_control_center">عرض مركز التحكم</string>
     <string name="webview_error_retry">إعادة المحاولة</string>
@@ -460,24 +465,61 @@
     <string name="webview_error_tor_body">تعذَّر توجيه الاتصال عبر Tor، لذلك لم يُحمَّل أي شيء. أعد المحاولة.</string>
     <string name="webview_error_shared_tor_title">Tor غير متصل</string>
     <string name="webview_error_shared_tor_body">استُخدم تطبيق عبر Tor سابقًا، لذا تشارك تطبيقات GeckoView الأخرى اتصاله. أعد المحاولة، أو عُد إلى الاتصال المباشر: أغلق جميع نوافذ Shellify من التطبيقات الأخيرة، أو انقر على «إيقاف Tor وإغلاق Shellify» في إشعار Shellify إن كان ظاهرًا.</string>
+    <string name="webview_error_http_title">تستخدم هذه الصفحة HTTP</string>
+    <string name="webview_error_http_body">HTTP غير مشفّر، لذا لم يفتح Shellify الصفحة. لفتحها على أي حال، فعّل «السماح بـ HTTP» في إعدادات هذا التطبيق، ثم أعد المحاولة.</string>
     <string name="webview_error_generic_title">فشل تحميل الصفحة</string>
     <string name="webview_error_generic_body">حدث خطأ ما. أعد المحاولة.</string>
     <string name="webview_download_started">جارٍ تنزيل %1$s…</string>
     <string name="webview_download_saved">تم حفظ %1$s في التنزيلات</string>
     <string name="webview_download_failed">تعذّر تنزيل %1$s</string>
     <string name="webview_download_permission_denied">لم يتم حفظ %1$s. اسمح بالوصول إلى التخزين لتنزيل الملفات.</string>
+    <string name="webview_download_channel">التنزيلات</string>
+    <string name="webview_audio_playing">يجري تشغيل الصوت</string>
+    <string name="webview_audio_paused">الصوت متوقف مؤقتًا</string>
+    <string name="webview_audio_play">تشغيل</string>
+    <string name="webview_audio_pause">إيقاف مؤقت</string>
+    <string name="webview_audio_stop">إيقاف</string>
+    <string name="webview_audio_next">التالي</string>
+    <string name="webview_audio_previous">السابق</string>
+    <string name="webview_download_progress">%1$s من %2$s</string>
+    <string name="webview_download_notification_saved">تم الحفظ في التنزيلات</string>
+    <string name="webview_download_notification_failed">فشل التنزيل</string>
+    <plurals name="webview_download_count">
+        <item quantity="zero">جارٍ تنزيل %d ملف</item>
+        <item quantity="one">جارٍ تنزيل ملف واحد (%d)</item>
+        <item quantity="two">جارٍ تنزيل ملفين (%d)</item>
+        <item quantity="few">جارٍ تنزيل %d ملفات</item>
+        <item quantity="many">جارٍ تنزيل %d ملفًا</item>
+        <item quantity="other">جارٍ تنزيل %d ملف</item>
+    </plurals>
     <!-- What's New screen -->
     <string name="whats_new_title">الجديد في Shellify</string>
     <string name="whats_new_subtitle">إليك ما أضفناه منذ آخر تحديث لك.</string>
     <string name="whats_new_got_it">فهمت</string>
+    <string name="whats_new_changed_heading">ما الذي يعمل بشكل مختلف</string>
+    <string name="whats_new_features_heading">الجديد</string>
+    <string name="whats_new_changed_backup_title">النسخ الاحتياطية الجديدة تتطلب هذا الإصدار</string>
+    <string name="whats_new_changed_backup_body">لا يمكن لإصدار Shellify 1.4.3 وما قبله استعادة نسخة احتياطية تنشئها الآن. ما زالت نسخك القديمة تعمل هنا، لكنها لا تتضمن تسجيلات الدخول.</string>
+    <string name="whats_new_changed_schedule_title">النسخ الاحتياطي المجدول يعمل الآن</string>
+    <string name="whats_new_changed_schedule_body">لم يكن يحفظ أي ملف من قبل. إذا كنت قد حددت جدولاً ومجلداً وكلمة مرور، فسيبدأ الآن تلقائياً.</string>
+    <string name="whats_new_changed_ad_blocking_title">حظر أوسع</string>
+    <string name="whats_new_changed_ad_blocking_body">يعمل حظر الإعلانات الآن في تطبيقات GeckoView أيضاً ويحظر إعلانات أكثر. إذا توقف موقع عن العمل، فأوقف الحظر لذلك التطبيق.</string>
+    <string name="whats_new_changed_user_agent_title">يُستخدم عميل المستخدم الافتراضي الذي اخترته</string>
+    <string name="whats_new_changed_user_agent_body">لم يكن للاختيار في الإعدادات أي تأثير من قبل. إذا ظهر موقع بشكل مختلف، فغيّر عميل المستخدم في إعدادات ذلك التطبيق.</string>
+    <string name="whats_new_changed_tor_title">Tor لكل تطبيقات GeckoView</string>
+    <string name="whats_new_changed_tor_body">بمجرد فتح تطبيق Tor، تستخدم تطبيقات GeckoView الأخرى شبكة Tor أيضاً إلى أن يُغلق Shellify. وقد تصبح أبطأ.</string>
+    <string name="whats_new_changed_tor_privacy_title">خصوصية أفضل في تطبيقات Tor</string>
+    <string name="whats_new_changed_tor_privacy_body">حصلت تطبيقات Tor على إصلاحين للخصوصية. ولم تعد بعض مقاطع الفيديو تعمل فيها.</string>
     <string name="whats_new_shared_sign_in_title">تسجيل دخول مشترك</string>
     <string name="whats_new_shared_sign_in_body">سجّل الدخول مرة واحدة لفئة كاملة. فعّل الخيار في الفئة لتتشارك تطبيقاتها تسجيل الدخول، وتبقى كل التطبيقات الأخرى منفصلة.</string>
     <string name="whats_new_downloads_title">التنزيل والرفع</string>
-    <string name="whats_new_downloads_body">تُحفظ الملفات التي تنزّلها الآن في مجلد Download على هاتفك، ويمكن للمواقع أن تطلب منك اختيار ملفات لرفعها.</string>
+    <string name="whats_new_downloads_body">تُحفظ الملفات التي تنزّلها الآن في مجلد Download على هاتفك مع إشعار يعرض التقدّم. ويمكن للمواقع أن تطلب منك اختيار ملفات لرفعها.</string>
     <string name="whats_new_passkeys_title">مفاتيح المرور</string>
     <string name="whats_new_passkeys_body">سجّل الدخول بمفتاح مرور على Android 14 أو أحدث. لا يقبل مدير كلمات المرور من Google تطبيق Shellify بعد. جرّب Bitwarden بدلاً منه: اختره في إعدادات مفاتيح المرور على هاتفك ووافق على الوثوق بـ Shellify عندما يطلب ذلك.</string>
     <string name="whats_new_ad_blocker_title">اختر مانع الإعلانات</string>
     <string name="whats_new_ad_blocker_body">يمكن للتطبيقات التي تستخدم GeckoView حظر الإعلانات باستخدام uBlock Origin. اختره من الإعدادات. لا يُنزَّل إلا إذا أردت ذلك.</string>
+    <string name="whats_new_backup_title">نسخ احتياطية مع تسجيلات الدخول</string>
+    <string name="whats_new_backup_body">تتضمن النسخة الاحتياطية الآن تسجيلات دخولك إلى المواقع، فتبقى مسجّلاً بعد استعادتها. احتفظ بالملف وكلمة مروره في مكان آمن.</string>
     <string name="whats_new_repair_title">شاشة الإصلاح</string>
     <string name="whats_new_repair_body">إذا استمر Shellify في التعطّل، فإنه يبحث الآن عن السبب، ويمكنه حفظ تطبيقاتك وإعادتها.</string>
     <string name="whats_new_links_title">الروابط والاختصارات</string>
@@ -487,12 +529,15 @@
     <string name="whats_new_tor_title">Tor أكثر موثوقية</string>
     <string name="whats_new_tor_body">تبقى تطبيقات Tor على شبكة Tor أثناء استخدامك تطبيقات أخرى، وتُحمّل أيقوناتها عبر Tor أيضاً.</string>
 
-    <string name="consent_update_title">حدّثنا الشروط</string>
-    <string name="consent_update_subtitle">تحديث بسيط لشروط الخدمة وسياسة الخصوصية. يرجى مراجعة التغييرات والموافقة لمتابعة استخدام Shellify.</string>
-    <string name="consent_update_changes_title">ما الجديد</string>
-    <string name="consent_update_changes_1">إضافة إفصاح عن جسور JavaScript المُحقنة لتفعيل الإشعارات وعناصر التحكم في الوسائط والترجمة</string>
-    <string name="consent_update_changes_2">توضيح أن ترجمة الصفحات تُحمِّل نصاً برمجياً مستضافاً على خوادم Google عند تفعيل الميزة</string>
-    <string name="consent_update_checkbox_label">قرأت ووافقت على الشروط وسياسة الخصوصية المُحدَّثة</string>
+    <string name="consent_update_title">حدّثنا سياسة الخصوصية</string>
+    <string name="consent_update_subtitle">توضّح السياسة الآن بشكل أدق ما يحفظه Shellify والخوادم التي يتصل بها. يرجى مراجعة التغييرات والموافقة لمتابعة استخدام Shellify.</string>
+    <string name="consent_update_changes_title">ما الذي تغيّر</string>
+    <string name="consent_update_changes_1">تحصل تطبيقات GeckoView على قوائم المتتبعات وإعدادات المحرك من Mozilla. ويحصل uBlock Origin على قوائم التصفية من خوادمها الخاصة، فقط إذا اخترته</string>
+    <string name="consent_update_changes_2">ما دامت الترجمة مفعّلة لتطبيق ما، يُرسَل نص الصفحات التي تفتحها فيه إلى Google</string>
+    <string name="consent_update_changes_3">تُحفظ الملفات التي تنزّلها في مجلد Download على هاتفك. لا يشفّرها Shellify، وتبقى هناك حتى بعد وضع التصفح المتخفي</string>
+    <string name="consent_update_changes_4">تُحفظ الإشعارات والعناوين التي اتصلت بها تطبيقاتك مشفّرة على جهازك لمدة 30 يوماً. وتبقى ملاحظات الأعطال على جهازك أيضاً</string>
+    <string name="consent_update_changes_5">تتضمن ملفات النسخ الاحتياطي الآن تسجيلات دخولك إلى المواقع، مشفّرة بكلمة مرورك. تُحفظ كلمة مرور النسخ الاحتياطية المجدولة مشفّرة على جهازك. ولا نتلقاها أبداً</string>
+    <string name="consent_update_checkbox_label">قرأت الشروط وسياسة الخصوصية المُحدَّثة وأوافق عليها</string>
     <string name="consent_update_agree_button">أوافق وأتابع</string>
     <string name="consent_what_5">يعرض شعارات العلامات التجارية من Simple Icons لتمييز التطبيقات التي تضيفها. هذه الشعارات علامات مسجلة لأصحابها وتُستخدم فقط لأغراض التعريف. Shellify لا يدّعي ملكيتها</string>
     <string name="consent_what_6">تحقن جسوراً برمجية صغيرة بلغة JavaScript في صفحات الويب فقط لتفعيل الميزات التي تستخدمها: الإشعارات وعناصر التحكم في الوسائط والترجمة. عند تفعيل الترجمة، يُحمَّل نصٌّ برمجي مستضاف على خوادم Google. لا يرسل أي جسر بيانات خارج جهازك إلا بما تستلزمه الميزة</string>
@@ -531,6 +576,7 @@
     <string name="notification_channel_name" formatted="true">إشعارات %s</string>
     <string name="notification_channel_name_default">افتراضي</string>
     <string name="notification_channel_description" formatted="true">إشعارات من %s</string>
+    <string name="notification_private_title">إشعار جديد</string>
     <string name="settings_notifications_permission_os_denied">قم بتفعيل الإشعارات لـ Shellify في إعدادات Android.</string>
     <string name="bg_notification_service_title">إشعارات Shellify</string>
     <string name="bg_notification_service_text" formatted="true">إبقاء الإشعارات نشطة لـ %s</string>
@@ -552,6 +598,19 @@
     <string name="webview_link_dialog_confirm">فتح</string>
     <string name="webview_link_error_scheme">يمكن فتح روابط http و https فقط هنا.</string>
     <string name="webview_link_error_tor">لم يتصل Tor بعد. أعد المحاولة بعد اكتمال الاتصال.</string>
+    <string name="webview_open_in_browser">فتح في المتصفح</string>
+    <string name="webview_browser_none">لم يتم العثور على متصفح على هذا الجهاز.</string>
+    <string name="webview_browser_incognito_title">هل تريد مغادرة وضع التصفح الخاص؟</string>
+    <string name="webview_browser_incognito_body">ستُفتح الصفحة في متصفحك خارج هذه الجلسة الخاصة. قد يحتفظ بها المتصفح في سجله ويستخدم الحسابات التي سجّلت الدخول إليها فيه.</string>
+    <string name="webview_find_in_page">البحث في الصفحة</string>
+    <string name="webview_find_previous">النتيجة السابقة</string>
+    <string name="webview_find_next">النتيجة التالية</string>
+    <string name="webview_find_close">إغلاق البحث</string>
+    <string name="webview_find_no_results">لا توجد نتائج</string>
+    <string name="webview_find_count">%1$d/%2$d</string>
+    <string name="webview_find_count_more">%1$d/%2$d+</string>
+    <string name="webview_find_count_spoken">النتيجة %1$d من %2$d</string>
+    <string name="webview_find_count_more_spoken">النتيجة %1$d من أكثر من %2$d</string>
     <string name="webview_control_network_log">سجل الشبكة</string>
     <string name="webview_control_reading_mode">وضع القراءة</string>
     <string name="webview_control_reading_mode_exit">الخروج من وضع القراءة</string>
@@ -580,6 +639,7 @@
     <string name="settings_browser_network">المتصفح والشبكة</string>
     <string name="settings_user_agent">عميل المستخدم</string>
     <string name="settings_user_agent_follow_global">اتباع الإعداد العام: %1$s</string>
+    <string name="settings_user_agent_hint">«افتراضي النظام» هو الخيار الأفضل. قد تتوقف بعض المواقع، مثل YouTube، عن العمل عندما لا يكون المتصفح ما يدّعيه.</string>
     <string name="settings_tor_enable">التوجيه عبر Tor</string>
     <string name="settings_tor_enable_desc">بمجرد فتح هذا التطبيق، تستخدم كل تطبيقات GeckoView شبكة Tor إلى أن يُغلق Shellify تمامًا</string>
     <string name="settings_tor_requires_gecko">يتطلب محرك GeckoView</string>
@@ -590,6 +650,41 @@
     <string name="webview_tor_connecting">جارٍ الاتصال بشبكة Tor…</string>
     <string name="webview_tor_loading">جارٍ التحميل عبر Tor…</string>
     <string name="webview_tor_requires_geckoview">GeckoView مطلوب لتوجيه Tor. يرجى تثبيت GeckoView من الإعدادات.</string>
+    <!-- Proxy per app -->
+    <string name="settings_proxy_enable">استخدام بروكسي</string>
+    <string name="settings_proxy_enable_desc">يمرّر حركة بيانات هذا التطبيق عبر بروكسي SOCKS5 أو HTTP خاص بك</string>
+    <string name="settings_proxy_requires_gecko">لا يدعم البروكسي سوى GeckoView، لذا يُفتح هذا التطبيق به أو لا يُفتح إطلاقًا</string>
+    <string name="settings_proxy_edit_cd">تعديل البروكسي</string>
+    <string name="settings_proxy_dialog_title">بروكسي هذا التطبيق</string>
+    <string name="settings_proxy_host">اسم المضيف أو عنوان IP</string>
+    <string name="settings_proxy_host_error">أدخل الاسم أو عنوان IP فقط، دون http:// ودون المنفذ</string>
+    <string name="settings_proxy_port">المنفذ</string>
+    <string name="settings_proxy_port_error">من 1 إلى 65535</string>
+    <string name="settings_proxy_username">اسم المستخدم (اختياري)</string>
+    <string name="settings_proxy_username_missing">أدخل اسم المستخدم لكلمة المرور هذه</string>
+    <string name="settings_proxy_username_colon">لا يمكن أن يحتوي اسم المستخدم على نقطتين رأسيتين</string>
+    <string name="settings_proxy_password">كلمة المرور (اختيارية)</string>
+    <string name="settings_proxy_password_show">إظهار كلمة المرور</string>
+    <string name="settings_proxy_password_hide">إخفاء كلمة المرور</string>
+    <string name="settings_proxy_socks5_note">لا يستطيع GeckoView تسجيل الدخول إلى بروكسي SOCKS5، لذا لا يعمل إلا بروكسي دون تسجيل دخول.</string>
+    <string name="settings_proxy_http_note">يتلقى بروكسي HTTP عادةً بيانات تسجيل الدخول دون تشفير.</string>
+    <string name="settings_proxy_note">لا يُحمَّل أي شيء إذا تعذَّر الوصول إلى البروكسي. لا تعمل مكالمات الفيديو عبر البروكسي. تتشارك كل تطبيقات GeckoView المفتوحة اتصالًا واحدًا، لذا يُعاد تشغيل Shellify عند التنقل بين تطبيقات ذات اتصالات مختلفة.</string>
+    <string name="settings_proxy_off_title">إيقاف البروكسي؟</string>
+    <string name="settings_proxy_off_body">عندها يتصل هذا التطبيق مباشرةً، وترى المواقع عنوان IP الخاص بك. يُحذف عنوان البروكسي وبيانات تسجيل الدخول إليه.</string>
+    <string name="settings_proxy_off_confirm">إيقاف</string>
+    <string name="settings_proxy_replaced_tor">أُوقف Tor لهذا التطبيق</string>
+    <string name="settings_tor_replaced_proxy">أُزيل البروكسي من هذا التطبيق</string>
+    <string name="webview_proxy_requires_geckoview">GeckoView مطلوب لبروكسي هذا التطبيق. ثبّته من الإعدادات.</string>
+    <string name="webview_proxy_label">بروكسي</string>
+    <string name="webview_proxy_active">يتصل هذا التطبيق عبر %s</string>
+    <string name="webview_error_proxy_title">تعذَّر الوصول إلى البروكسي</string>
+    <string name="webview_error_proxy_body">يتصل هذا التطبيق عبر البروكسي الخاص به فقط، لذلك لم يُحمَّل أي شيء. تأكد من أن البروكسي يعمل ومن صحة عنوانه في إعدادات هذا التطبيق، ثم أعد المحاولة.</string>
+    <string name="webview_error_proxy_login_title">رفض البروكسي تسجيل الدخول</string>
+    <string name="webview_error_proxy_login_body">لم يُحمَّل أي شيء. تحقق من اسم المستخدم وكلمة المرور للبروكسي في إعدادات هذا التطبيق.</string>
+    <string name="webview_error_route_title">يجب إعادة تشغيل Shellify</string>
+    <string name="webview_error_route_body">تتشارك كل تطبيقات GeckoView اتصالًا واحدًا، ويستخدم تطبيق آخر اتصالًا مختلفًا. لم يُحمَّل أي شيء. يمكن فتح هذا التطبيق بعد إعادة التشغيل. ستُغلق تطبيقات الويب الأخرى المفتوحة، وتتوقف تنزيلاتها وإشعاراتها في الخلفية.</string>
+    <string name="webview_error_route_restart">إعادة التشغيل</string>
+    <string name="webview_error_route_busy">لا يزال Shellify مشغولًا بنسخ احتياطي أو تثبيت. أعد المحاولة بعد قليل.</string>
     <string name="webview_tor_error_prefix">خطأ Tor: </string>
     <string name="webview_tor_error_chip">فشل Tor</string>
     <string name="webview_tor_retry">إعادة المحاولة</string>
@@ -624,7 +719,7 @@
     <string name="create_shortcut_empty_desc">أضف موقعًا في Shellify أولًا، ثم أضف اختصاره هنا.</string>
 
     <!-- Ad blocking on GeckoView -->
-    <string name="adblock_gecko_desc">يحجب أيضاً أدوات التتبع المعروفة. وإذا اخترت إضافة لحجب الإعلانات في إعدادات Shellify فإنها تتبع هذا المفتاح أيضاً، باستثناء تطبيقات التصفح المتخفي وتطبيقات Tor.</string>
+    <string name="adblock_gecko_desc">يحجب أيضاً أدوات التتبع المعروفة. وإذا اخترت إضافة لحجب الإعلانات في إعدادات Shellify فإنها تتبع هذا المفتاح أيضاً، باستثناء تطبيقات التصفح المتخفي والتطبيقات التي تستخدم Tor أو بروكسي.</string>
 
     <!-- Ad blocker add-ons on GeckoView -->
     <string name="adblocker_title">حاجب الإعلانات لتطبيقات GeckoView</string>
@@ -635,19 +730,19 @@
     <string name="adblocker_ublock_origin_desc">إضافة بقوائم تصفية كثيرة، مجانية ومفتوحة المصدر</string>
     <string name="adblocker_download_size">غير مثبَّت، نحو %d ميغابايت من addons.mozilla.org</string>
     <string name="adblocker_download_cd">تنزيل %s</string>
-    <string name="adblocker_note">تتوقف الإضافات في تطبيقات التصفح المتخفي، وفي جميع التطبيقات بعد فتح تطبيق Tor حتى إعادة تشغيل Shellify. وتُحدَّث قوائم التصفية تلقائياً.</string>
+    <string name="adblocker_note">تتوقف الإضافات في تطبيقات التصفح المتخفي، وفي جميع التطبيقات بعد فتح تطبيق يستخدم Tor أو بروكسي حتى إعادة تشغيل Shellify. وتُحدَّث قوائم التصفية تلقائياً.</string>
     <string name="adblocker_check_update">البحث عن تحديث</string>
     <string name="adblocker_installing">جارٍ التثبيت…</string>
     <string name="adblocker_updating">جارٍ البحث عن تحديث…</string>
     <string name="adblocker_removing">جارٍ الإزالة…</string>
     <string name="adblocker_version">الإصدار %s</string>
     <string name="adblocker_version_checked">الإصدار %s، لم يُعثر على تحديث</string>
-    <string name="adblocker_paused_by_tor">الإضافات متوقفة الآن لأن تطبيق Tor قد فُتح.</string>
+    <string name="adblocker_paused_by_tor">الإضافات متوقفة الآن لأن تطبيقًا يستخدم Tor أو بروكسي قد فُتح.</string>
     <string name="adblocker_failure_network">فشل التنزيل. تحقق من اتصالك.</string>
     <string name="adblocker_failure_rejected">مرفوض: الملف تالف أو غير موقَّع من Mozilla.</string>
     <string name="adblocker_failure_new_permissions">مرفوض: يطلب هذا الإصدار أذونات لا يعرفها Shellify. ويستمر عمل الإصدار المثبَّت إن وُجد.</string>
     <string name="adblocker_failure_incompatible">لا يسمح GeckoView بتشغيل هذا الإصدار. تُحجب الإعلانات بالقوائم المدمجة فقط.</string>
-    <string name="adblocker_failure_tor">غير ممكن بعد فتح تطبيق Tor. أعد تشغيل Shellify أولاً.</string>
+    <string name="adblocker_failure_tor">غير ممكن بعد فتح تطبيق يستخدم Tor أو بروكسي. أعد تشغيل Shellify أولاً.</string>
     <string name="adblocker_failure_interrupted">لم يكتمل التثبيت الأخير.</string>
     <string name="adblocker_failure_not_restored">مستخدمة في النسخة الاحتياطية المستعادة، لكنها غير مثبتة هنا. نزّلها لاستخدامها.</string>
     <string name="adblocker_failure_unknown">حدث خطأ ما. حاول مرة أخرى.</string>

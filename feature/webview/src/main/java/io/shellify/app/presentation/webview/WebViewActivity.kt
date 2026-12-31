@@ -69,6 +69,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withStarted
+import io.shellify.app.core.audio.PageAudio
 import io.shellify.app.core.clientcert.ClientCertificateRequest
 import io.shellify.app.core.clientcert.ClientCertificateSession
 import io.shellify.app.core.download.DownloadRequest
@@ -76,6 +77,7 @@ import io.shellify.app.core.engine.BrowserEngine
 import io.shellify.app.core.engine.BrowserEngineCallback
 import io.shellify.app.core.engine.FileChooserRequest
 import io.shellify.app.core.engine.GeckoViewEngine
+import io.shellify.app.core.engine.geckoRoute
 import io.shellify.app.core.engine.SystemWebViewEngine
 import io.shellify.app.core.isolation.IsolationManager
 import io.shellify.app.core.security.isLegacyHash
@@ -92,6 +94,7 @@ import io.shellify.app.domain.model.NotificationPermission
 import io.shellify.app.domain.model.SessionPartition
 import io.shellify.app.domain.model.WebApp
 import io.shellify.app.domain.model.effectiveUaMode
+import io.shellify.app.domain.model.isPrivate
 import io.shellify.app.presentation.components.WebViewPasswordDialog
 import io.shellify.app.presentation.theme.Dimens
 import io.shellify.app.presentation.theme.IncognitoPurple
@@ -123,6 +126,7 @@ class WebViewActivity : FragmentActivity() {
         const val EXTRA_APP_ID = "app_id"
         const val EXTRA_PREVIEW_URL = "preview_url"
         const val EXTRA_PREVIEW_NAME = "preview_name"
+        const val EXTRA_PREVIEW_ALLOW_HTTP = "preview_allow_http"
 
         /** Page to open first in the saved app named by [EXTRA_APP_ID], instead of its own address. */
         const val EXTRA_LINK_URL = "link_url"
@@ -145,20 +149,31 @@ class WebViewActivity : FragmentActivity() {
                 .setData(android.net.Uri.parse("shellify://app/$appId"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
 
+        /**
+         * Android keeps open tasks over an update or a restart of the phone, but drops the extras of their intent.
+         * The address still names the app then.
+         */
+        internal fun appIdOf(intent: Intent): Long =
+            intent.getLongExtra(EXTRA_APP_ID, -1L).takeIf { it != -1L }
+                ?: intent.data?.takeIf { it.scheme == "shellify" && it.host == "app" }?.lastPathSegment?.toLongOrNull()
+                ?: -1L
+
         /** Opens [url] in the saved app, with all its settings. Reuses the app's task if it is open. */
         fun openLinkIntent(context: android.content.Context, appId: Long, url: String): Intent =
             launchIntent(context, appId).putExtra(EXTRA_LINK_URL, url)
 
-        fun previewIntent(context: android.content.Context, url: String, name: String): Intent =
+        fun previewIntent(context: android.content.Context, url: String, name: String, allowHttp: Boolean): Intent =
             Intent(context, WebViewActivity::class.java)
                 .putExtra(EXTRA_PREVIEW_URL, url)
                 .putExtra(EXTRA_PREVIEW_NAME, name)
+                .putExtra(EXTRA_PREVIEW_ALLOW_HTTP, allowHttp)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
 
         private const val SPLASH_MIN_MS = 500L
     }
 
     private lateinit var engine: BrowserEngine
+    private lateinit var audio: WebAppAudio
     private lateinit var progressBar: ProgressBar
     private lateinit var container: FrameLayout
     @VisibleForTesting
@@ -231,13 +246,14 @@ class WebViewActivity : FragmentActivity() {
         isolationManager = app.isolationManager
 
         launchLink = linkToOpen(savedInstanceState)
-        val appId = intent.getLongExtra(EXTRA_APP_ID, -1L)
+        val appId = appIdOf(intent)
         val previewUrl = intent.getStringExtra(EXTRA_PREVIEW_URL)
 
         val immediateApp: WebApp? = webAppOverride ?: when {
             previewUrl != null -> WebApp(
                 name = intent.getStringExtra(EXTRA_PREVIEW_NAME) ?: previewUrl,
                 url = previewUrl,
+                allowHttp = intent.getBooleanExtra(EXTRA_PREVIEW_ALLOW_HTTP, false),
             )
             else -> null
         }
@@ -283,6 +299,27 @@ class WebViewActivity : FragmentActivity() {
         outState.putString(STATE_PENDING_LINK, if (::viewModel.isInitialized) viewModel.pendingLink else launchLink)
     }
 
+    /**
+     * Another app has decided the route of this process. Where a restart costs nothing, it happens at once.
+     * Otherwise the error screen explains it and asks. A preview belongs to a form that is still being filled in.
+     */
+    private fun restartForRoute(app: WebViewServiceProvider, pwaApp: WebApp, appId: Long): Boolean {
+        val needsGecko = pwaApp.useTor || pwaApp.customProxy != null || pwaApp.engineType == EngineType.GECKOVIEW
+        val shouldRestart = needsGecko && app.geckoEngineManager.isInstalled() &&
+            app.geckoEngineManager.routing.isTaken(pwaApp.geckoRoute) && app.processRestart.isUnnoticed(this)
+        if (shouldRestart) app.processRestart.restart(this, intentAfterRestart(launchLink))
+        return shouldRestart
+    }
+
+    private fun intentAfterRestart(link: String?): Intent {
+        val appId = appIdOf(intent)
+        return when {
+            appId == -1L -> Intent(intent)
+            link != null -> openLinkIntent(this, appId, link)
+            else -> launchIntent(this, appId)
+        }
+    }
+
     /** The app was deleted after the link, shortcut or notification that opens it was created. */
     private fun closeMissingApp() {
         Toast.makeText(this, R.string.webview_app_missing, Toast.LENGTH_LONG).show()
@@ -311,7 +348,8 @@ class WebViewActivity : FragmentActivity() {
         val factory = WebViewViewModel.Factory(pwaApp, app, requestedIsolationId)
         viewModel = ViewModelProvider(this, factory)[WebViewViewModel::class.java]
         if (appId != -1L && webAppOverride == null) {
-            if (viewModel.hasLeftPartition(SessionPartition(resolvedIsolationId, pwaApp.alwaysIncognito))) {
+            val current = SessionPartition(resolvedIsolationId, pwaApp.alwaysIncognito, pwaApp.useTor, pwaApp.customProxy)
+            if (viewModel.hasLeftPartition(current)) {
                 // Survived a recreation, but belongs to the old partition: end that session for real.
                 // The link it showed, or was still to show, moves on to the new session.
                 launchLink = launchLink ?: viewModel.linkForNextSession
@@ -320,7 +358,7 @@ class WebViewActivity : FragmentActivity() {
                 viewModelStore.clear()
                 viewModel = ViewModelProvider(this, factory)[WebViewViewModel::class.java]
             }
-            restartWhenPartitionChanges(app, appId)
+            if (restartForRoute(app, pwaApp, appId)) return
         }
         viewModel.onEngineCreated(launchLink)
         // Read it back: after an activity recreation the surviving ViewModel keeps its own partition.
@@ -340,11 +378,15 @@ class WebViewActivity : FragmentActivity() {
         } else null
 
         engine = engineFactory?.invoke() ?: when {
-            pwaApp.useTor -> {
-                // Tor requires GeckoView proxy routing. If GeckoView is not installed,
-                // refuse to open and say why instead of silently leaking traffic.
+            pwaApp.useTor || pwaApp.customProxy != null -> {
+                // Only GeckoView can be routed. If it is not installed, refuse to open and say why
+                // instead of silently leaking traffic.
                 if (!app.geckoEngineManager.isInstalled()) {
-                    Toast.makeText(this, R.string.webview_tor_requires_geckoview, Toast.LENGTH_LONG).show()
+                    val reason = when {
+                        pwaApp.useTor -> R.string.webview_tor_requires_geckoview
+                        else -> R.string.webview_proxy_requires_geckoview
+                    }
+                    Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
                     finish()
                     return
                 }
@@ -354,11 +396,17 @@ class WebViewActivity : FragmentActivity() {
                 GeckoViewEngine(this, app.geckoEngineManager)
             else -> SystemWebViewEngine(app.adBlocker)
         }
+        audio = WebAppAudio(engine, app.backgroundAudio, appId, pwaApp, sessionIsolationId)
+        if (appId != -1L && webAppOverride == null) {
+            // Not only while started: the settings change, and apps are deleted, while this one plays in the background.
+            lifecycleScope.launch { app.observeWebApp(appId).collect(audio::onAppChanged) }
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
                     popupOverlays.isNotEmpty() -> dismissTopPopup()
+                    viewModel.uiState.value.findInPage != null -> viewModel.findInPage.close()
                     engine.canGoBack() -> engine.goBack()
                     else -> finish()
                 }
@@ -398,6 +446,16 @@ class WebViewActivity : FragmentActivity() {
                     notificationCallback = { t: String, b: String, i: String ->
                         viewModel.onNotificationReceived(t, b, i, null)
                     },
+                    taggedNotificationCallback = { notification ->
+                        viewModel.onNotificationReceived(
+                            title = notification.title,
+                            body = notification.body,
+                            iconUrl = notification.icon,
+                            tag = notification.tag,
+                            isSilentUpdate = notification.isSilentUpdate,
+                        )
+                    },
+                    closeCallback = { tag -> viewModel.onNotificationClosed(tag) },
                     permissionProvider = {
                         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) "BLOCKED_BY_OS"
                         else viewModel.uiState.value.app?.notificationPermission?.name ?: "NOT_ASKED"
@@ -486,6 +544,8 @@ class WebViewActivity : FragmentActivity() {
         // Track that this Activity is actively showing the app, used by BackgroundNotificationService
         // to avoid creating a competing GeckoSession for the same appId (T-06-30).
         if (appId != -1L) (application as? WebViewServiceProvider)?.registerActiveApp(appId)
+        // Last: it closes the engine, which must exist by then.
+        if (appId != -1L && webAppOverride == null) restartWhenPartitionChanges(app, appId)
     }
 
     private fun addPermissionDialogOverlay(app: WebViewServiceProvider) {
@@ -581,6 +641,7 @@ class WebViewActivity : FragmentActivity() {
         }
         addErrorOverlay(app)
         addControlsOverlay(app)
+        WebViewFindInPage(this, viewModel, app.themeManager, engine).attach(container)
         addNetworkLogOverlay(app)
         addPermissionDialogOverlay(app)
         addTorConnectingOverlay(app, pwaApp)
@@ -722,6 +783,7 @@ class WebViewActivity : FragmentActivity() {
                         WebViewCommand.Reload -> {
                             userAgentCheck?.join()
                             if (!viewModel.isPartitionLeft) {
+                                applyStoredAllowHttp()
                                 engine.reload()
                                 viewModel.onPageCommandHandled(command)
                             }
@@ -864,10 +926,23 @@ class WebViewActivity : FragmentActivity() {
         viewModel.uiState.value.app?.let(engine::applyAdBlock)
     }
 
+    // For a retry: the error screen sends the user to the settings for this switch.
+    private suspend fun applyStoredAllowHttp() {
+        val openApp = viewModel.uiState.value.app ?: return
+        (application as WebViewServiceProvider).getWebAppById(openApp.id)?.let(engine::applyAllowHttp)
+    }
+
+    // Reads the stored app, because a lock can be set while this activity stays open.
+    private fun privacyCheck(): suspend () -> Boolean {
+        val openApp = viewModel.uiState.value.app
+        val getWebAppById = (application as WebViewServiceProvider).getWebAppById
+        return { openApp == null || (getWebAppById(openApp.id) ?: openApp).isPrivate }
+    }
+
     private var userAgentCheck: Job? = null
 
     // Settings can change while this activity stays open in the background (launching the app again
-    // only brings it to the front), so check on return and reload only if the user agent differs.
+    // only brings it to the front), so check on return and reload only if the page needs it to follow them.
     private fun refreshUserAgent() {
         val openApp = viewModel.uiState.value.app ?: return
         val provider = application as WebViewServiceProvider
@@ -876,7 +951,10 @@ class WebViewActivity : FragmentActivity() {
             val partition = provider.observeSessionPartition(openApp.id).first()
             if (partition != null && viewModel.hasLeftPartition(partition)) return@launch
             val stored = provider.getWebAppById(openApp.id) ?: openApp
-            if (applyUserAgent(stored) && engine.getCurrentUrl() != null && viewModel.onUserAgentChanged()) engine.reload()
+            engine.applyAllowHttp(stored)
+            val isUserAgentNew = applyUserAgent(stored)
+            val isReloadNeeded = engine.applyBackgroundAudio(stored) || isUserAgentNew
+            if (isReloadNeeded && engine.getCurrentUrl() != null && viewModel.onUserAgentChanged()) engine.reload()
         }
     }
 
@@ -893,6 +971,9 @@ class WebViewActivity : FragmentActivity() {
                         error = error,
                         isRetrying = state.isRetrying,
                         onRetry = { viewModel.onRetry() },
+                        onRestart = {
+                            app.processRestart.restart(this@WebViewActivity, intentAfterRestart(viewModel.linkForNextSession))
+                        },
                     )
                 }
             }
@@ -943,6 +1024,8 @@ class WebViewActivity : FragmentActivity() {
                         onShareLink = linkActions::share,
                         onCopyLink = linkActions::copy,
                         onOpenLink = viewModel::onOpenLinkClicked,
+                        onOpenInBrowser = linkActions::openInBrowser,
+                        onFindInPage = viewModel.findInPage::open,
                     )
                 }
             }
@@ -1041,6 +1124,11 @@ class WebViewActivity : FragmentActivity() {
                 swipeRefreshLayout.isRefreshing = false
             }
 
+            override fun onBlockedPageLeft() {
+                viewModel.onBlockedPageLeft()
+                engine.getView()?.visibility = View.VISIBLE
+            }
+
             override fun onSslError(error: String) {
                 viewModel.onSslError(error)
                 engine.getView()?.visibility = View.INVISIBLE
@@ -1096,7 +1184,9 @@ class WebViewActivity : FragmentActivity() {
 
             override fun onShowFileChooser(request: FileChooserRequest) = fileChooser.launch(request)
 
-            override fun onDownload(request: DownloadRequest) = downloads.launch(request)
+            override fun onDownload(request: DownloadRequest) = downloads.launch(request, privacyCheck())
+
+            override fun onAudioChanged(audio: PageAudio) = this@WebViewActivity.audio.onAudioChanged(audio)
 
             override fun onClientCertificateRequested(request: ClientCertificateRequest) = certificates.request(request)
 
@@ -1105,6 +1195,8 @@ class WebViewActivity : FragmentActivity() {
             override fun onNotificationReceived(title: String, body: String?, iconUrl: String?, tag: String?) {
                 viewModel.onNotificationReceived(title, body, iconUrl, tag)
             }
+
+            override fun onNotificationClosed(tag: String) = viewModel.onNotificationClosed(tag)
 
             override fun onNotificationPermissionRequested(onResult: (Boolean) -> Unit) {
                 viewModel.onNotificationPermissionRequested(onResult)
@@ -1265,14 +1357,25 @@ class WebViewActivity : FragmentActivity() {
      *
      * The change is usually made while this activity is in the background. The page is hidden right
      * then, so that reopening the app never shows the old session, or a locked app before its lock.
+     * The session is closed right then too: until the user returns, which may be never, it would go on
+     * talking to the site with the old login, or around the Tor or proxy that was just switched on.
      */
     private fun restartWhenPartitionChanges(app: WebViewServiceProvider, appId: Long) {
         lifecycleScope.launch {
             app.observeSessionPartition(appId).filterNotNull().first { viewModel.hasLeftPartition(it) }
             findViewById<View>(android.R.id.content).visibility = View.INVISIBLE
             viewModel.onPartitionLeft()
+            closeEngine()
             lifecycle.withStarted { recreate() }
         }
+    }
+
+    private fun closeEngine() {
+        // Also if it plays: sound must not keep a session on a route that the app has left.
+        audio.close()
+        fileChooser.cancelPending()
+        engine.getView()?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        engine.destroy()
     }
 
     @Suppress("DEPRECATION")
@@ -1290,9 +1393,11 @@ class WebViewActivity : FragmentActivity() {
         super.onStart()
         enterFront()
         if (::viewModel.isInitialized) viewModel.onSessionStart()
-        val appId = intent.getLongExtra(EXTRA_APP_ID, -1L)
+        val appId = appIdOf(intent)
         if (appId != -1L) (application as? WebViewServiceProvider)?.registerActiveApp(appId)
-        if (::engine.isInitialized && ::viewModel.isInitialized) refreshUserAgent()
+        if (::engine.isInitialized && ::viewModel.isInitialized) {
+            if (audio.isAppDeleted) leaveDeletedApp(appId) else refreshUserAgent()
+        }
         if (::engine.isInitialized && engine is GeckoViewEngine) {
             // Reclaim the runtime-scoped WebNotificationDelegate that the background service may
             // have overwritten so notifications route through the ViewModel (in-app handling).
@@ -1301,6 +1406,13 @@ class WebViewActivity : FragmentActivity() {
             val stopIntent = android.content.Intent(this, BackgroundNotificationService::class.java)
                 .apply { action = BackgroundNotificationService.ACTION_STOP }
             startService(stopIntent)
+        }
+    }
+
+    /** Its page was emptied when the app was deleted. A restored backup can have brought the app back since. */
+    private fun leaveDeletedApp(appId: Long) {
+        lifecycleScope.launch {
+            if ((application as WebViewServiceProvider).getWebAppById(appId) == null) closeMissingApp() else recreate()
         }
     }
 
@@ -1318,7 +1430,7 @@ class WebViewActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        val appId = intent.getLongExtra(EXTRA_APP_ID, -1L)
+        val appId = appIdOf(intent)
         if (appId == -1L) return
         (application as? WebViewServiceProvider)?.unregisterActiveApp(appId)
         // Commit cookies before backgrounding so the next app opened in the same shared profile
@@ -1334,13 +1446,18 @@ class WebViewActivity : FragmentActivity() {
             viewModel.uiState.value.app?.let {
                 // Never for incognito: the service would reopen the site in the app's persistent partition.
                 it.notificationPermission == NotificationPermission.GRANTED && !it.alwaysIncognito
-            } == true &&
-            (application as? WebViewServiceProvider)?.torExit?.isExiting != true
+            } == true && !isProcessEnding()
         ) {
             val svcIntent = android.content.Intent(this, BackgroundNotificationService::class.java)
                 .apply { putExtra(BackgroundNotificationService.EXTRA_APP_ID, appId) }
             startForegroundService(svcIntent)
         }
+    }
+
+    // A service started now would come back in the new process, and could take the route of the app that needs it.
+    private fun isProcessEnding(): Boolean {
+        val provider = application as? WebViewServiceProvider ?: return false
+        return provider.torExit.isExiting || provider.processRestart.isRestarting
     }
 
     override fun onResume() {
@@ -1365,6 +1482,7 @@ class WebViewActivity : FragmentActivity() {
         networkRequestLogger?.cancel()
         // unregisterActiveApp was already called in onStop(); engine.destroy() closes the session.
         fileChooser.cancelPending()
+        if (::audio.isInitialized) audio.close()
         if (::engine.isInitialized) engine.destroy()
         if (::certificates.isInitialized && !isChangingConfigurations) certificates.endSession()
         super.onDestroy()

@@ -9,11 +9,15 @@ import io.mockk.unmockkStatic
 import io.mockk.verify
 import io.shellify.app.core.clientcert.ClientCertificate
 import io.shellify.app.core.clientcert.ClientCertificateRequest
+import io.shellify.app.domain.model.CustomProxy
+import io.shellify.app.domain.model.ProxyType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.geckoview.GeckoPreferenceController
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.AuthPrompt
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.AuthPrompt.AuthOptions
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.CertificateRequest
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -24,13 +28,19 @@ import java.time.Duration
 @Config(sdk = [34], application = Application::class)
 class GeckoCertificatePromptDelegateTest {
 
+    private var proxy: CustomProxy? = CustomProxy(ProxyType.HTTP, "proxy.home", 3128, "me", "secret")
+    private val errors = mutableListOf<Int>()
     private val requests = mutableListOf<ClientCertificateRequest>()
     private val callback = object : BrowserEngineCallback by mockk(relaxed = true) {
         override fun onClientCertificateRequested(request: ClientCertificateRequest) {
             requests += request
         }
+
+        override fun onError(errorCode: Int, description: String) {
+            errors += errorCode
+        }
     }
-    private val delegate = GeckoCertificatePromptDelegate(callback)
+    private val delegate = GeckoCertificatePromptDelegate(callback) { proxy }
     private val prompt = prompt(isComplete = false)
 
     @Test
@@ -84,7 +94,7 @@ class GeckoCertificatePromptDelegateTest {
     fun `a certificate Gecko already used does not wait`() {
         delegate.onRequestCertificate(mockk(), prompt)
         requests.single().answer(certificate("used"))
-        GeckoCertificatePromptDelegate(callback).onRequestCertificate(mockk(), prompt(isComplete = false))
+        GeckoCertificatePromptDelegate(callback) { null }.onRequestCertificate(mockk(), prompt(isComplete = false))
 
         assertEquals(0, requests.last().waitBeforeUse(certificate("used")))
     }
@@ -127,6 +137,65 @@ class GeckoCertificatePromptDelegateTest {
 
         verify(exactly = 0) { prompt.confirm(any<String>()) }
         verify(exactly = 0) { prompt.dismiss() }
+    }
+
+    @Test
+    fun `the proxy of the app gets its login`() {
+        val question = question(AuthOptions.Flags.PROXY)
+
+        delegate.onAuthPrompt(mockk(), question)
+
+        verify(exactly = 1) { question.confirm("me", "secret") }
+        assertEquals(emptyList<Int>(), errors)
+    }
+
+    @Test
+    fun `a website never gets the login of the proxy`() {
+        val question = question(AuthOptions.Flags.HOST)
+
+        assertNull(delegate.onAuthPrompt(mockk(), question))
+
+        verify(exactly = 0) { question.confirm(any<String>(), any<String>()) }
+    }
+
+    @Test
+    fun `a login that the proxy refused is not tried again`() {
+        val question = question(AuthOptions.Flags.PROXY or AuthOptions.Flags.PREVIOUS_FAILED)
+
+        delegate.onAuthPrompt(mockk(), question)
+
+        verify(exactly = 1) { question.dismiss() }
+        assertEquals(listOf(GeckoViewEngine.ERROR_PROXY_LOGIN), errors)
+    }
+
+    @Test
+    fun `a proxy that wants a login the app does not have is reported`() {
+        proxy = proxy?.copy(username = null, password = null)
+        val question = question(AuthOptions.Flags.PROXY)
+
+        delegate.onAuthPrompt(mockk(), question)
+
+        verify(exactly = 1) { question.dismiss() }
+        assertEquals(listOf(GeckoViewEngine.ERROR_PROXY_LOGIN), errors)
+    }
+
+    @Test
+    fun `a proxy of the device that wants a login is left to Gecko`() {
+        proxy = null
+        val question = question(AuthOptions.Flags.PROXY)
+
+        assertNull(delegate.onAuthPrompt(mockk(), question))
+
+        verify(exactly = 0) { question.dismiss() }
+        assertEquals(emptyList<Int>(), errors)
+    }
+
+    private fun question(flags: Int): AuthPrompt {
+        val options = mockk<AuthOptions>()
+        AuthOptions::class.java.getField("flags").apply { isAccessible = true }.set(options, flags)
+        val question = mockk<AuthPrompt>(relaxed = true)
+        AuthPrompt::class.java.getField("authOptions").apply { isAccessible = true }.set(question, options)
+        return question
     }
 
     private fun certificate(alias: String) = ClientCertificate(alias, mockk(), listOf(mockk()))

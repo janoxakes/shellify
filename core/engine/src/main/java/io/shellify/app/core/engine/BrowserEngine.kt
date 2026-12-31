@@ -2,6 +2,7 @@ package io.shellify.app.core.engine
 
 import android.content.Context
 import android.view.View
+import io.shellify.app.core.audio.AudioCommand
 import io.shellify.app.domain.model.EngineType
 import io.shellify.app.domain.model.UserAgentMode
 import io.shellify.app.domain.model.WebApp
@@ -22,6 +23,27 @@ interface BrowserEngine {
      */
     fun applyAdBlock(app: WebApp) {}
 
+    /** Takes over whether [app] may use plain HTTP, for requests from now on. */
+    fun applyAllowHttp(app: WebApp) {}
+
+    /**
+     * Whether this engine takes audio focus itself, so that other apps pause when a page starts to play and
+     * the page pauses for a call.
+     */
+    val hasOwnAudioFocus: Boolean get() = false
+
+    /**
+     * Takes over whether [app] plays in the background. While it does, the engine reports its sound through
+     * [BrowserEngineCallback.onAudioChanged]. Returns true if the open page has to load again for that.
+     */
+    fun applyBackgroundAudio(app: WebApp): Boolean = false
+
+    /** Does to the sound of the page and its popups what a button of the notification asks for. */
+    fun controlAudio(command: AudioCommand) {}
+
+    /** While true, the page and its popups are treated as visible even when they are not, so that they play on. */
+    fun keepInFront(isKept: Boolean) {}
+
     fun loadUrl(url: String)
     fun evaluateJavascript(script: String, resultCallback: ((String?) -> Unit)? = null)
     fun canGoBack(): Boolean
@@ -37,6 +59,18 @@ interface BrowserEngine {
      */
     fun canScrollUp(): Boolean = getView()?.canScrollVertically(-1) ?: false
 
+    /**
+     * Searches the page for [query] and highlights the matches. Upper and lower case are the same.
+     * [onResult] is called for this search and again after each [findNext], until [clearFind].
+     */
+    fun findInPage(query: String, onResult: (FindInPageResult) -> Unit) {}
+
+    /** Goes to the next or the previous match of the last [findInPage], and from one end of the page to the other. */
+    fun findNext(isForward: Boolean) {}
+
+    /** Ends the search and removes the highlights. */
+    fun clearFind() {}
+
     /** The host became visible. Called every time, also after another app was in front. */
     fun onHostStarted() {}
 
@@ -49,4 +83,9 @@ interface BrowserEngine {
      * Returns true if a popup was closed, false if none were open. Default: no popup support.
      */
     fun closeTopPopup(): Boolean = false
+
+    companion object {
+        /** Reported when a page was not opened because it uses plain HTTP and the app does not allow that. */
+        const val ERROR_HTTP_BLOCKED = -10_002
+    }
 }

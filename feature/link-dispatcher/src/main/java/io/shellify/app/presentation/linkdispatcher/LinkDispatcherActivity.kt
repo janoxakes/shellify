@@ -63,7 +63,16 @@ class LinkDispatcherActivity : ComponentActivity() {
             }
             Intent.ACTION_VIEW -> {
                 val data = intent.data ?: return null
-                DeepLinkHandler.parseOpen(data)
+                val isShellifyOpen = (data.scheme == "shellify" && data.host == "open") ||
+                    (data.scheme == "https" && data.host == "shellify.app" && data.path?.startsWith("/open") == true)
+                if (isShellifyOpen) {
+                    DeepLinkHandler.parseOpen(data)
+                } else {
+                    data.toString().takeIf {
+                        data.scheme.equals("http", ignoreCase = true) ||
+                            data.scheme.equals("https", ignoreCase = true)
+                    }
+                }
             }
             else -> null
         }

@@ -1,9 +1,11 @@
 package io.shellify.app.data.mapper
 
 import io.shellify.app.data.local.entity.WebAppEntity
+import io.shellify.app.domain.model.CustomProxy
 import io.shellify.app.domain.model.EngineType
 import io.shellify.app.domain.model.IconSource
 import io.shellify.app.domain.model.LockType
+import io.shellify.app.domain.model.ProxyType
 import io.shellify.app.domain.model.TranslateLanguage
 import io.shellify.app.domain.model.UserAgentMode
 import io.shellify.app.domain.model.WebApp
@@ -268,6 +270,7 @@ class WebAppMapperTest {
         assertEquals(false, app.cookieAutoWipe)
         assertEquals(false, app.alwaysIncognito)
         assertEquals(false, app.trackerBlockingEnabled)
+        assertEquals(false, app.allowHttp)
         assertEquals(false, app.useTor)
         assertEquals(false, app.preserveTorIdentity)
     }
@@ -279,6 +282,7 @@ class WebAppMapperTest {
             cookieAutoWipe = true,
             alwaysIncognito = true,
             trackerBlockingEnabled = true,
+            allowHttp = true,
             useTor = true,
             preserveTorIdentity = true,
         )
@@ -287,6 +291,7 @@ class WebAppMapperTest {
         assertEquals(true, entity.cookieAutoWipe)
         assertEquals(true, entity.alwaysIncognito)
         assertEquals(true, entity.trackerBlockingEnabled)
+        assertEquals(true, entity.allowHttp)
         assertEquals(true, entity.useTor)
         assertEquals(true, entity.preserveTorIdentity)
     }
@@ -298,6 +303,7 @@ class WebAppMapperTest {
             cookieAutoWipe = true,
             alwaysIncognito = true,
             trackerBlockingEnabled = true,
+            allowHttp = true,
             useTor = true,
             preserveTorIdentity = true,
         )
@@ -306,6 +312,7 @@ class WebAppMapperTest {
         assertEquals(true, app.cookieAutoWipe)
         assertEquals(true, app.alwaysIncognito)
         assertEquals(true, app.trackerBlockingEnabled)
+        assertEquals(true, app.allowHttp)
         assertEquals(true, app.useTor)
         assertEquals(true, app.preserveTorIdentity)
     }
@@ -317,6 +324,7 @@ class WebAppMapperTest {
             cookieAutoWipe = true,
             alwaysIncognito = true,
             trackerBlockingEnabled = true,
+            allowHttp = true,
             useTor = true,
             preserveTorIdentity = true,
         )
@@ -325,6 +333,7 @@ class WebAppMapperTest {
         assertEquals(true, roundTripped.cookieAutoWipe)
         assertEquals(true, roundTripped.alwaysIncognito)
         assertEquals(true, roundTripped.trackerBlockingEnabled)
+        assertEquals(true, roundTripped.allowHttp)
         assertEquals(true, roundTripped.useTor)
         assertEquals(true, roundTripped.preserveTorIdentity)
     }
@@ -336,6 +345,7 @@ class WebAppMapperTest {
             cookieAutoWipe = false,
             alwaysIncognito = false,
             trackerBlockingEnabled = false,
+            allowHttp = false,
             useTor = false,
             preserveTorIdentity = false,
         )
@@ -344,7 +354,47 @@ class WebAppMapperTest {
         assertEquals(false, roundTripped.cookieAutoWipe)
         assertEquals(false, roundTripped.alwaysIncognito)
         assertEquals(false, roundTripped.trackerBlockingEnabled)
+        assertEquals(false, roundTripped.allowHttp)
         assertEquals(false, roundTripped.useTor)
         assertEquals(false, roundTripped.preserveTorIdentity)
+    }
+
+    @Test
+    fun `background audio is off unless it was stored as on`() {
+        assertEquals(false, baseEntity().toDomain().backgroundAudioEnabled)
+        listOf(true, false).forEach {
+            assertEquals(it, baseApp().copy(backgroundAudioEnabled = it).toEntity().toDomain().backgroundAudioEnabled)
+        }
+    }
+
+    // ── Custom proxy ──────────────────────────────────────────────────────────
+
+    @Test
+    fun `a proxy survives being stored`() {
+        val http = CustomProxy(ProxyType.HTTP, "proxy.example", 8080, "alice", "s3cret")
+        listOf(null, http, CustomProxy(ProxyType.SOCKS5, "::1", 1080)).forEach {
+            assertEquals(it, baseApp().copy(customProxy = it).toEntity().toDomain().customProxy)
+        }
+    }
+
+    @Test
+    fun `an app stored without a proxy has none`() = assertNull(baseEntity().toDomain().customProxy)
+
+    @Test
+    fun `a damaged proxy is an unusable one and never none`() {
+        val stored = baseApp().copy(customProxy = CustomProxy(ProxyType.HTTP, "proxy.example", 8080)).toEntity()
+        listOf(
+            stored.copy(customProxyType = "SOCKS9"),
+            stored.copy(customProxyType = ""),
+            stored.copy(customProxyHost = null),
+            stored.copy(customProxyPort = null),
+            stored.copy(customProxyPort = 70_000),
+        ).forEach { assertEquals(false, it.toDomain().customProxy?.isValid) }
+    }
+
+    @Test
+    fun `the text form of a stored app does not contain the login`() {
+        val text = baseApp().copy(customProxy = CustomProxy(ProxyType.HTTP, "proxy.example", 8080, "alice", "s3cret")).toEntity().toString()
+        assertEquals(false, "alice" in text || "s3cret" in text)
     }
 }

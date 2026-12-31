@@ -68,6 +68,19 @@ class DownloadContentTest {
     }
 
     @Test
+    fun `a blocked address is not requested, not even after a redirect`() {
+        val blocked = TestSite { "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok" }
+        val first = TestSite { "HTTP/1.1 302 Found\r\nLocation: ${blocked.url}/f\r\nContent-Length: 0\r\n\r\n" }
+        val isBlocked = { url: String -> url.startsWith(blocked.url) }
+
+        assertFails(http(blocked.url + "/f", isBlocked = isBlocked))
+        assertFails(http(first.url + "/f", isBlocked = isBlocked))
+
+        assertEquals(1, first.requests.size)
+        assertEquals(0, blocked.requests.size)
+    }
+
+    @Test
     fun `http error is a failure`() =
         assertFails(http(TestSite { "HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nno" }.url))
 
@@ -121,10 +134,38 @@ class DownloadContentTest {
         assertFails(StreamContent("short".byteInputStream(), 200, expectedLength = 10))
     }
 
+    @Test
+    fun `size is known only when the server names it`() {
+        val known = http(TestSite { "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nfile" }.url)
+        assertNull(known.expectedSize)
+        known.read()
+        assertEquals(4L, known.expectedSize)
+
+        val unknown = http(TestSite { "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nfile" }.url)
+        unknown.read()
+        assertNull(unknown.expectedSize)
+
+        assertEquals(4L, StreamContent("file".byteInputStream(), 200, expectedLength = 4).expectedSize)
+        assertNull(StreamContent("file".byteInputStream(), 200).expectedSize)
+    }
+
+    @Test
+    fun `written bytes are counted`() {
+        val target = ByteArrayOutputStream()
+        val counts = mutableListOf<Long>()
+        CountingOutputStream(target) { counts += it }.apply {
+            write("abc".toByteArray())
+            write('d'.code)
+            write("xefx".toByteArray(), 1, 2)
+        }
+        assertEquals("abcdef", target.toString())
+        assertEquals(listOf(3L, 4L, 6L), counts)
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────────
 
-    private fun http(url: String, page: String? = null, mimeType: String? = null) =
-        HttpContent(url, "Agent/1.0", page, mimeType, cookies)
+    private fun http(url: String, page: String? = null, mimeType: String? = null, isBlocked: (String) -> Boolean = { false }) =
+        HttpContent(url, "Agent/1.0", page, mimeType, cookies, isBlocked)
 
     private fun DownloadContent.read(): String {
         val out = ByteArrayOutputStream()

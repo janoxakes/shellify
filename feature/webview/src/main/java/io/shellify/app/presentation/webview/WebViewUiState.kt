@@ -14,6 +14,8 @@ data class WebViewUiState(
     val isReadingModeActive: Boolean = false,
     val showOpenLinkDialog: Boolean = false,
     val openLinkError: OpenLinkError? = null,
+    /** The search bar, or null while it is closed. */
+    val findInPage: FindInPage? = null,
 )
 
 enum class OpenLinkError { INVALID, UNSUPPORTED_SCHEME, TOR_NOT_READY }
@@ -33,6 +35,7 @@ sealed interface AuthState {
 sealed interface WebViewLinkEvent {
     data class Share(val url: String) : WebViewLinkEvent
     data class Copy(val url: String, val isSensitive: Boolean) : WebViewLinkEvent
+    data class OpenInBrowser(val url: String) : WebViewLinkEvent
     data object NothingToShare : WebViewLinkEvent
 }
 

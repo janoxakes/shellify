@@ -20,8 +20,9 @@ Every other module depends on `core:domain`, either to consume its models or to 
 
 | Class | Description |
 |---|---|
-| `WebApp` | Primary entity: `name`, `url`, `isolationId` (UUID), fullscreen flags, ad-block settings, translation config, `LockType`, `UserAgentMode`, theme colors, `EngineType` |
+| `WebApp` | Primary entity: `name`, `url`, `isolationId` (UUID), fullscreen flags, ad-block settings, background audio, translation config, `LockType`, `UserAgentMode`, theme colors, `EngineType` |
 | `PwaManifest` | Parsed PWA manifest: icon list, display mode, colors; `bestIconUrl()` prefers maskable → any → largest |
+| `CustomProxy` | Proxy of one app: `ProxyType`, host, port and login. Its `toString` never names the login |
 | `Category` | Groups of web apps: `id`, `name`, `color` |
 | `WebLinkResult` | Outcome of reading a typed link: `Valid(url)`, `UnsupportedScheme` or `Invalid` |
 | `ClientCertificateChoice` | Alias of the client certificate an app uses for a host and port (never the certificate itself) |
@@ -33,7 +34,7 @@ Every other module depends on `core:domain`, either to consume its models or to 
 |---|---|
 | `LockType` | `NONE`, `PASSWORD`, `SYSTEM` |
 | `EngineType` | `SYSTEM_WEBVIEW`, `GECKOVIEW` |
-| `UserAgentMode` | `DEFAULT` (the engine's own), `CHROME_MOBILE`, `CHROME_DESKTOP`, `SAFARI_MOBILE`; `WebApp.uaMode == null` follows the global default (`effectiveUaMode`) |
+| `UserAgentMode` | `DEFAULT` (the engine's own), `CHROME_MOBILE`, `CHROME_DESKTOP`, `SAFARI_MOBILE`; `uaString(chromeVersion)` puts the installed Chrome version in; `WebApp.uaMode == null` follows the global default (`effectiveUaMode`) |
 | `TranslateLanguage` | 16 language codes (e.g. `EN`, `FR`, `DE`, `AR`, …) |
 
 ### Repository Interfaces
@@ -48,11 +49,15 @@ Every other module depends on `core:domain`, either to consume its models or to 
 
 `GetWebApps`, `GetWebAppById`, `SaveWebApp`, `UpdateWebApp`, `DeleteAllApps`, `GetCategories`, `SaveCategory`, `DeleteCategory`, and several more: each wrapping a single repository operation to keep features thin.
 
-`UpdateWebAppUseCase` changes single settings of the stored app and keeps the rest. Use it instead of `SaveWebAppUseCase` wherever the app in memory may be older than the stored one. It saves nothing when the app is not stored.
+`UpdateWebAppUseCase` changes single settings of the stored app and keeps the rest. Use it for every change to an existing app, and `SaveWebAppUseCase` only for new ones: a screen may hold a copy from before a proxy or Tor was set, and saving that copy whole would remove it. Reading and saving are one step (`WebAppRepository.update()`). It saves nothing when the app is not stored.
+
+`ObserveWebAppUseCase` follows one stored app. It emits null once the app is deleted, so an open app can stop at once.
 
 `GetClientCertificates`, `FindClientCertificate`, `SaveClientCertificate`, `DeleteClientCertificate` and `ClearClientCertificates` keep the certificate choices per app and site.
 
 `ParseWebLinkUseCase` reads a link typed or pasted by the user. It accepts http and https only and adds https when there is no scheme (http for a bare `.onion` host).
+
+`isPlainHttpBlocked(url, allowHttp)` decides whether an address must not be requested because it would go out unencrypted. Every request made for an app has to ask it, since Android can only allow plain HTTP for all of Shellify. `localhost` and its subdomains, `127.0.0.1`, `10.0.2.2` (the computer behind an emulator) and `.onion` hosts are always allowed; `WebApp.allowHttp` allows the rest for one app.
 
 ## Dependencies
 

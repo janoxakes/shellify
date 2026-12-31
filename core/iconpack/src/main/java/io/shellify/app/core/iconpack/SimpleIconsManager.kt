@@ -3,6 +3,7 @@ package io.shellify.app.core.iconpack
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,8 @@ class SimpleIconsManager(private val context: Context) {
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
+        // Never go from HTTPS to plain HTTP, which Android allows for the whole app.
+        .followSslRedirects(false)
         .build()
 
     val dataFile: File get() = File(context.filesDir, "icon_packs/$DATA_FILE_NAME")
@@ -142,12 +145,13 @@ class SimpleIconsManager(private val context: Context) {
     }
 
     /** Called after backup restore to update both SharedPreferences and the live state flow. */
+    /** On disk when it returns, because the app can be ended right after a restore. */
     fun restoreState(imported: Boolean, iconCount: Int) {
         if (imported && iconCount > 0) {
-            prefs.edit().putBoolean(KEY_IMPORTED, true).putInt(KEY_ICON_COUNT, iconCount).apply()
+            prefs.edit(commit = true) { putBoolean(KEY_IMPORTED, true).putInt(KEY_ICON_COUNT, iconCount) }
             _state.value = SimpleIconsState.Imported(iconCount)
         } else {
-            prefs.edit().remove(KEY_IMPORTED).remove(KEY_ICON_COUNT).apply()
+            prefs.edit(commit = true) { remove(KEY_IMPORTED).remove(KEY_ICON_COUNT) }
             _state.value = SimpleIconsState.NotImported
         }
     }

@@ -6,7 +6,9 @@ import io.mockk.mockk
 import io.shellify.app.core.engine.TorManager
 import io.shellify.app.core.engine.TorState
 import io.shellify.app.core.security.PasswordManager
+import io.shellify.app.domain.model.CustomProxy
 import io.shellify.app.domain.model.LockType
+import io.shellify.app.domain.model.ProxyType
 import io.shellify.app.domain.model.WebApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -108,12 +110,35 @@ class WebViewViewModelLinksTest {
     }
 
     @Test
+    fun `the browser gets the current page, but never one of an app with tor or a proxy`() = runTest(dispatcher) {
+        val vm = newVm()
+        val events = eventsOf(vm)
+        vm.onOpenInBrowser("https://test.com/spa/route")
+        vm.onOpenInBrowser("about:blank")
+        assertEquals(
+            listOf(WebViewLinkEvent.OpenInBrowser("https://test.com/spa/route"), WebViewLinkEvent.NothingToShare),
+            events,
+        )
+
+        val torVm = newVm(app.copy(useTor = true))
+        val torEvents = eventsOf(torVm)
+        torVm.onOpenInBrowser("https://test.com")
+        assertTrue(torEvents.isEmpty())
+
+        val proxyVm = newVm(app.copy(customProxy = CustomProxy(ProxyType.SOCKS5, "proxy.example.com", 1080)))
+        val proxyEvents = eventsOf(proxyVm)
+        proxyVm.onOpenInBrowser("https://test.com")
+        assertTrue(proxyEvents.isEmpty())
+    }
+
+    @Test
     fun `a locked app reveals and loads nothing until it is unlocked`() = runTest(dispatcher) {
         listOf(LockType.PASSWORD, LockType.SYSTEM).forEach { lock ->
             val vm = newVm(app.copy(lockType = lock))
             val events = eventsOf(vm)
             vm.onShareLink("https://test.com/private")
             vm.onCopyLink("https://test.com/private")
+            vm.onOpenInBrowser("https://test.com/private")
             vm.onOpenLinkClicked()
             vm.onOpenLinkSubmitted("https://example.com")
             assertTrue(events.isEmpty())
@@ -200,6 +225,7 @@ class WebViewViewModelLinksTest {
 
         vm.onShareLink("https://test.com/private")
         vm.onCopyLink("https://test.com/private")
+        vm.onOpenInBrowser("https://test.com/private")
         vm.onOpenLinkClicked()
         vm.onOpenLinkSubmitted("https://example.com")
         assertTrue(events.isEmpty())

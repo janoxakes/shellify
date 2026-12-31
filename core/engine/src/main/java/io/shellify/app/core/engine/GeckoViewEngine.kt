@@ -6,6 +6,8 @@ import android.net.Uri
 import android.util.Log
 import android.view.View
 import android.view.ViewConfiguration
+import io.shellify.app.core.audio.AudioCommand
+import io.shellify.app.core.audio.GeckoAudio
 import io.shellify.app.core.download.toDownloadRequest
 import io.shellify.app.domain.model.EngineType
 import io.shellify.app.domain.model.UserAgentMode
@@ -18,7 +20,6 @@ import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebNotification
-import org.mozilla.geckoview.WebNotificationDelegate
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 
@@ -49,6 +50,10 @@ internal fun dispatchNotification(notification: WebNotification, cb: BrowserEngi
     )
 }
 
+internal fun dispatchNotificationClosed(tag: String?, cb: BrowserEngineCallback) {
+    if (!tag.isNullOrEmpty()) cb.onNotificationClosed(tag)
+}
+
 // Extracted so unit tests can exercise ContentBlocking.Delegate fan-out without a real GeckoSession.
 // event.isBlocking() distinguishes actually-blocked (true) from tracked-but-not-blocked (false).
 internal fun dispatchContentBlocked(uri: String, isBlocking: Boolean, cb: BrowserEngineCallback) {
@@ -65,6 +70,9 @@ internal fun dispatchContentLoaded(uri: String, cb: BrowserEngineCallback) {
 private fun WebRequestError.canBeRefusedCertificate(): Boolean =
     code in setOf(WebRequestError.ERROR_SECURITY_SSL, WebRequestError.ERROR_NET_RESET, WebRequestError.ERROR_NET_INTERRUPT)
 
+private fun answer(isAllowed: Boolean): GeckoResult<AllowOrDeny> =
+    GeckoResult.fromValue(if (isAllowed) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+
 class GeckoViewEngine(
     private val context: Context,
     private val engineManager: GeckoEngineManager,
@@ -75,12 +83,22 @@ class GeckoViewEngine(
 
         /** Reported when a page of a Tor app was not loaded because its traffic could not be sent through Tor. */
         const val ERROR_TOR_ROUTING = -10_001
+
+        /** Reported when nothing was loaded because this process belongs to the route of another app. */
+        const val ERROR_ROUTE_TAKEN = -10_003
+
+        /** Reported when the proxy of the app is not a usable address, or Gecko did not accept it. */
+        const val ERROR_PROXY_ROUTING = -10_004
+
+        /** Reported when the proxy wants a login that the app does not have, or refused the one it has. */
+        const val ERROR_PROXY_LOGIN = -10_005
     }
 
     override val engineType = EngineType.GECKOVIEW
 
     private var geckoView: GeckoView? = null
     private var session: GeckoSession? = null
+    private val pageFinder = GeckoPageFinder { session }
     private var callback: BrowserEngineCallback? = null
     private var currentUrl: String? = null
     private var lastRequestedUrl: String? = null
@@ -88,9 +106,12 @@ class GeckoViewEngine(
     private var canGoBackFlag = false
     private var geckoScrollY: Int = 0
     private var pullGate: PullToRefreshGate? = null
+    private val httpGuard = PlainHttpGuard()
+    private val audio = GeckoAudio { callback?.onAudioChanged(it) }
+    private var isKeptInFront = false
 
     // For crash recovery
-    private var userAgent = UserAgentMode.CHROME_MOBILE
+    private var userAgent = UserAgentMode.DEFAULT
     private var lastApp: WebApp? = null
     private var contextId: String? = null
 
@@ -107,36 +128,26 @@ class GeckoViewEngine(
     @androidx.annotation.MainThread
     fun reattachNotificationDelegate() {
         val cb = callback ?: return
-        engineManager.getRuntime().setWebNotificationDelegate(object : WebNotificationDelegate {
-            override fun onShowNotification(notification: WebNotification) {
-                dispatchNotification(notification, cb)
-            }
-            override fun onCloseNotification(notification: WebNotification) = Unit
-        })
+        engineManager.getRuntime().setWebNotificationDelegate(GeckoNotificationDelegate(cb))
     }
 
     override fun createView(context: Context, app: WebApp, callback: BrowserEngineCallback): View {
         this.callback = callback
         this.lastApp = app
         this.contextId = app.isolationId
+        applyAllowHttp(app)
 
         userAgent = app.uaMode ?: userAgent
 
-        filePrompts = GeckoFilePromptDelegate(context.applicationContext, callback)
+        engineManager.getRuntime()
+        engineManager.routing.reserve(route())
+        filePrompts = GeckoFilePromptDelegate(context.applicationContext, callback) { engineManager.routing.appProxy }
         val session = buildSession(callback)
         this.session = session
 
         // WebNotificationDelegate is runtime-scoped (GeckoView 140 API): one delegate for all sessions.
         // Overwrite on each createView so the active callback is always current.
-        engineManager.getRuntime().setWebNotificationDelegate(object : WebNotificationDelegate {
-            override fun onShowNotification(notification: WebNotification) {
-                dispatchNotification(notification, callback)
-            }
-
-            override fun onCloseNotification(notification: WebNotification) {
-                // No-op: notification lifecycle management is the caller's concern (Plan 05).
-            }
-        })
+        engineManager.getRuntime().setWebNotificationDelegate(GeckoNotificationDelegate(callback))
 
         val gate = PullToRefreshGate(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
         pullGate = gate
@@ -155,12 +166,12 @@ class GeckoViewEngine(
             .contextId(contextId)
             .build()
 
-        val s = GeckoSession(settings)
+        val s = newSession(settings)
         s.settings.applyUserAgent(userAgent)
 
-        // A Tor session stays closed until loadUrl() has the proxy confirmed: opening one is enough
+        // Otherwise it stays closed until loadUrl() has the route confirmed: opening one is enough
         // for Gecko to start making connections.
-        if (!usesTor()) s.open(engineManager.getRuntime())
+        if (route() == GeckoRoute.Direct && engineManager.routing.enterDirect()) s.open(engineManager.getRuntime())
 
         s.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
@@ -219,13 +230,18 @@ class GeckoViewEngine(
                     cb.onExternalLink(uri)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
-                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                return answer(!httpGuard.stops(uri, cb))
             }
+
+            override fun onSubframeLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest,
+            ): GeckoResult<AllowOrDeny>? = answer(!httpGuard.isBlocked(request.uri))
 
             override fun onNewSession(
                 session: GeckoSession,
                 uri: String
-            ): GeckoResult<GeckoSession>? = GeckoResult.fromValue(openPopupSession(session))
+            ): GeckoResult<GeckoSession>? = openPopup(session, uri)
 
             override fun onLoadError(
                 session: GeckoSession,
@@ -245,6 +261,7 @@ class GeckoViewEngine(
 
         s.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                httpGuard.onPageStarted(url)
                 cb.onPageStarted(url)
                 // Log main-frame navigation as a non-blocked entry (D-05: page-level only for GeckoView).
                 cb.onRequestIntercepted(url, blocked = false)
@@ -283,13 +300,22 @@ class GeckoViewEngine(
         return s
     }
 
+    private fun newSession(settings: GeckoSessionSettings): GeckoSession = KeepableGeckoSession(settings).also {
+        it.isKeptInFront = isKeptInFront
+        if (lastApp?.backgroundAudioEnabled == true) audio.listenTo(it)
+    }
+
+    // Without a session Gecko opens no window, so nothing empty is left on the screen.
+    private fun openPopup(parent: GeckoSession, uri: String): GeckoResult<GeckoSession>? =
+        if (httpGuard.stops(uri, callback)) null else GeckoResult.fromValue(openPopupSession(parent))
+
     // Honour window.open() / OAuth popups by returning a NEW child session (the onNewSession
     // contract requires an unopened session: GeckoView opens it). The child inherits the parent's
     // settings, crucially the contextId, so it shares cookies/storage with the opener and the
     // "Sign in with Google" cookies it sets are visible to the page that requested the popup.
     private fun openPopupSession(parent: GeckoSession): GeckoSession {
         val cb = callback
-        val popupSession = GeckoSession(parent.settings)
+        val popupSession = newSession(parent.settings)
         val popupView = ResizedGeckoView(context)
         val handle = PopupHandle(popupSession, popupView)
 
@@ -337,11 +363,19 @@ class GeckoViewEngine(
                     cb?.onExternalLink(uri)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
-                return GeckoResult.fromValue(AllowOrDeny.ALLOW)
+                val isStopped = httpGuard.stops(uri, cb)
+                // The error covers the page that opened the popup, and an empty popup would cover the error.
+                if (isStopped) popupView.post { closePopup(session) }
+                return answer(!isStopped)
             }
 
+            override fun onSubframeLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest,
+            ): GeckoResult<AllowOrDeny>? = answer(!httpGuard.isBlocked(request.uri))
+
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? =
-                GeckoResult.fromValue(openPopupSession(session))
+                openPopup(session, uri)
         }
 
         // GeckoView accepts an unopened session and renders it once GeckoView core opens the
@@ -355,6 +389,7 @@ class GeckoViewEngine(
     private fun closePopup(session: GeckoSession) {
         val handle = popups.firstOrNull { it.session === session } ?: return
         popups.remove(handle)
+        audio.forget(session)
         callback?.onClosePopup(handle.view)
         handle.view.releaseSession()
         try {
@@ -364,6 +399,10 @@ class GeckoViewEngine(
         }
     }
 
+    override fun findInPage(query: String, onResult: (FindInPageResult) -> Unit) = pageFinder.find(query, onResult)
+    override fun findNext(isForward: Boolean) = pageFinder.findNext(isForward)
+    override fun clearFind() = pageFinder.clear()
+
     override fun closeTopPopup(): Boolean {
         val handle = popups.lastOrNull() ?: return false
         closePopup(handle.session)
@@ -372,6 +411,7 @@ class GeckoViewEngine(
 
     private fun destroyPopups() {
         popups.toList().forEach { handle ->
+            audio.forget(handle.session)
             handle.view.releaseSession()
             try {
                 handle.session.close()
@@ -387,6 +427,7 @@ class GeckoViewEngine(
         val cb = callback ?: return
         val urlToRestore = currentUrl
         try {
+            session?.let(audio::forget)
             try {
                 session?.close()
             } catch (_: Exception) {
@@ -418,39 +459,76 @@ class GeckoViewEngine(
 
     override fun applyAdBlock(app: WebApp) {
         lastApp = lastApp?.copy(adBlockEnabled = app.adBlockEnabled) ?: return
-        (listOfNotNull(session) + popups.map { it.session })
-            .forEach { it.settings.useTrackingProtection = app.adBlockEnabled }
+        allSessions().forEach { it.settings.useTrackingProtection = app.adBlockEnabled }
         if (canUseAddons()) engineManager.adBlockAddons.follow(app.adBlockEnabled)
     }
 
-    // An incognito session never gets an add-on, and next to a Tor app they are off for everyone.
-    private fun canUseAddons(): Boolean = lastApp?.let { !it.alwaysIncognito && !it.useTor } ?: false
+    override fun applyAllowHttp(app: WebApp) {
+        httpGuard.isAllowed = app.allowHttp
+    }
+
+    override fun applyBackgroundAudio(app: WebApp): Boolean {
+        if (lastApp?.backgroundAudioEnabled == app.backgroundAudioEnabled) return false
+        lastApp = lastApp?.copy(backgroundAudioEnabled = app.backgroundAudioEnabled) ?: return false
+        allSessions().forEach { if (app.backgroundAudioEnabled) audio.listenTo(it) else audio.forget(it) }
+        // Gecko reports what already plays, so the page can stay.
+        return false
+    }
+
+    override fun controlAudio(command: AudioCommand) = audio.control(command)
+
+    override fun keepInFront(isKept: Boolean) {
+        isKeptInFront = isKept
+        allSessions().forEach { (it as? KeepableGeckoSession)?.isKeptInFront = isKept }
+    }
+
+    private fun allSessions(): List<GeckoSession> = listOfNotNull(session) + popups.map { it.session }
+
+    // An incognito session never gets an add-on, and next to a Tor app or a proxy they are off for everyone.
+    private fun canUseAddons(): Boolean = lastApp?.let { !it.alwaysIncognito && route() == GeckoRoute.Direct } ?: false
 
     override fun loadUrl(url: String) {
         lastRequestedUrl = url
-        if (!usesTor()) {
-            val addons = engineManager.adBlockAddons
-            if (canUseAddons() && addons.hasAddons) {
-                // By then a crash may have replaced the session, or another page may have been asked for.
-                addons.whenSettled { if (url == lastRequestedUrl) session?.loadUri(url) }
-            } else {
-                session?.loadUri(url)
-            }
-            return
-        }
-        engineManager.torRouting.enter { isRouted ->
+        if (httpGuard.stops(url, callback)) return
+        httpGuard.onPageStarted(url)
+        val route = route()
+        if (route == GeckoRoute.Direct && engineManager.routing.enterDirect()) return loadDirectly(url)
+        engineManager.routing.enter(route) { entry ->
             // The current session, not the one from the call: a crash may have replaced it.
             val target = session ?: return@enter
-            if (isRouted) {
-                if (!target.isOpen) target.open(engineManager.getRuntime())
-                target.loadUri(url)
-            } else {
-                callback?.onError(ERROR_TOR_ROUTING, "Gecko did not accept the Tor proxy settings")
+            when {
+                entry != RouteEntry.READY -> reportRefused(route, entry)
+                route == GeckoRoute.Direct -> loadDirectly(url)
+                else -> {
+                    if (!target.isOpen) target.open(engineManager.getRuntime())
+                    target.loadUri(url)
+                }
             }
         }
     }
 
-    private fun usesTor(): Boolean = lastApp?.useTor == true
+    private fun loadDirectly(url: String) {
+        // Still closed if the route of another app had to be left first, no matter which app has left it.
+        session?.let { if (!it.isOpen) it.open(engineManager.getRuntime()) }
+        val addons = engineManager.adBlockAddons
+        if (canUseAddons() && addons.hasAddons) {
+            // By then a crash may have replaced the session, or another page may have been asked for.
+            addons.whenSettled { if (url == lastRequestedUrl) session?.loadUri(url) }
+        } else {
+            session?.loadUri(url)
+        }
+    }
+
+    private fun reportRefused(route: GeckoRoute, entry: RouteEntry) {
+        val cb = callback ?: return
+        when {
+            entry == RouteEntry.TAKEN -> cb.onError(ERROR_ROUTE_TAKEN, "Gecko already uses the route of another app")
+            route == GeckoRoute.Tor -> cb.onError(ERROR_TOR_ROUTING, "Gecko did not accept the Tor proxy settings")
+            else -> cb.onError(ERROR_PROXY_ROUTING, "Gecko did not accept the proxy settings")
+        }
+    }
+
+    private fun route(): GeckoRoute = lastApp?.geckoRoute ?: GeckoRoute.Direct
 
     override fun evaluateJavascript(script: String, resultCallback: ((String?) -> Unit)?) {
         val s = session ?: run { resultCallback?.invoke(null); return }
@@ -466,17 +544,20 @@ class GeckoViewEngine(
         resultCallback?.invoke(null)
     }
 
-    override fun canGoBack() = canGoBackFlag
+    override fun canGoBack() = httpGuard.hasPageBehind(currentUrl) || canGoBackFlag
 
     override fun canScrollUp(): Boolean = pullGate?.isHeldByPage == true || geckoScrollY > 0
 
     override fun goBack() {
-        session?.goBack()
+        if (httpGuard.hasPageBehind(currentUrl)) httpGuard.leave(callback) else session?.goBack()
     }
 
     override fun reload() {
         val target = session ?: return
-        // A Tor session that was refused never opened, and one whose first load never got through still
+        httpGuard.blockedUrl?.let { return loadUrl(it) }
+        // The switch may have been turned off since this page was opened.
+        if (httpGuard.stops(currentUrl.orEmpty(), callback)) return
+        // A session that was refused its route never opened, and one whose first load never got through still
         // shows Gecko's initial blank page. Reloading either would lose the page that was asked for.
         val hasPage = target.isOpen && !currentUrl.isNullOrBlank() && currentUrl != "about:blank"
         if (hasPage) target.reload() else lastRequestedUrl?.let { loadUrl(it) }
@@ -491,6 +572,7 @@ class GeckoViewEngine(
 
     override fun destroy() {
         destroyPopups()
+        session?.let(audio::forget)
         try {
             session?.close()
         } catch (e: Exception) {

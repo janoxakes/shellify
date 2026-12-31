@@ -45,7 +45,7 @@ class ThemeManager(private val context: Context) {
             UserAgentMode.valueOf(
                 prefs[keyDefaultUa] ?: ""
             )
-        }.getOrDefault(UserAgentMode.CHROME_MOBILE)
+        }.getOrDefault(UserAgentMode.DEFAULT)
     }
 
     val defaultEngineType: Flow<EngineType> = context.themeStore.data.map { prefs ->
@@ -191,13 +191,20 @@ class ThemeManager(private val context: Context) {
     }
 
     companion object {
-        const val CURRENT_CONSENT_VERSION = 3
+        /**
+         * Bump this when the terms or the privacy policy change in a way users should know about, and
+         * describe the change in `consent_update_changes_*`. Existing users then see it once.
+         */
+        const val CURRENT_CONSENT_VERSION = 4
 
         /**
          * Bump this when a new batch of features ships.
          * Existing users whose stored version is lower will see the "What's New" screen once.
          */
-        const val CURRENT_WHATS_NEW_VERSION = 3
+        const val CURRENT_WHATS_NEW_VERSION = 4
+
+        /** Who has seen this version knows the news of 1.5.0, so the screen leaves them out. */
+        const val WHATS_NEW_VERSION_1_5_0 = 3
     }
 
     /** Reads a restored DataStore file and applies its contents to the live DataStore instance. */

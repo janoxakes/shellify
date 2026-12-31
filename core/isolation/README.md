@@ -23,7 +23,7 @@
 | `IsolationManager` | Central coordinator. Selects the isolation strategy at runtime based on the device API level and exposes a single, unified API for all callers. |
 | `WebViewProfileManager` | Android 13+ only. Calls `WebView.setProfileDirectoryPath()` to assign a dedicated on-disk profile directory per `isolationId`. Cookies, localStorage, IndexedDB, and the HTTP cache are all scoped to that directory automatically by WebKit. |
 | `CookieJarManager` | API 23–32 fallback. Encrypts cookies using `CryptoManager` (from `core:crypto`) and persists them to a per-`isolationId` SQLite table. Restores cookies before each page load and saves them after each session end. |
-| `IsolatedDataCleaner` | Decides which partitions a "remove data" action clears: the app's private one, its category's shared space, or all of them. The app's remembered client certificates go with them. Clear/delete/wipe actions outside the running session go through it, not through `IsolationManager.clearData` directly. |
+| `IsolatedDataCleaner` | Decides which partitions a "remove data" action clears: the app's private one, its category's shared space, or all of them. The app's remembered client certificates go with them. `onClearing` tells the host first, which stops sound that still plays from that partition. Clear/delete/wipe actions outside the running session go through it, not through `IsolationManager.clearData` directly. |
 
 `ProfileStore` is `@UiThread`: `WebViewProfileManager` always calls it on `Dispatchers.Main`. Called elsewhere it throws, and the data would silently stay on disk. A profile already loaded in the process cannot be deleted, so it is emptied in place and its directory remains. Incognito partitions carry the `incognito_` prefix (`IsolationManager.newIncognitoId()`), so the first profile attached in the next process deletes whatever an earlier incognito session left, including after a killed process.
 
@@ -131,7 +131,7 @@ flowchart TD
 | Cookie encryption | Delegated to `core:crypto` (`CryptoManager`): Android Keystore-backed |
 | SQLite table | One row per cookie per `isolationId` |
 | `isolationId` format | UUID assigned at PWA creation time; stored in `core:domain` `WebApp` entity |
-| Shared space (per category) | When a `Category` has `sharedSpace = true`, `ResolveIsolationIdUseCase` (in `core:domain`) returns the category's `cat_<id>` partition key instead of the app's own `isolationId`, so all apps in that category share cookies/storage. Resolution happens in `feature:webview` before the profile is attached; the manager itself is unchanged. Open sessions follow later changes through `ObserveSessionPartitionUseCase`. `alwaysIncognito` overrides shared space (ephemeral wins), and a `useTor` app always keeps its own partition, so its logins never mix with apps outside Tor. |
+| Shared space (per category) | When a `Category` has `sharedSpace = true`, `ResolveIsolationIdUseCase` (in `core:domain`) returns the category's `cat_<id>` partition key instead of the app's own `isolationId`, so all apps in that category share cookies/storage. Resolution happens in `feature:webview` before the profile is attached; the manager itself is unchanged. Open sessions follow later changes through `ObserveSessionPartitionUseCase`. `alwaysIncognito` overrides shared space (ephemeral wins), and an app with Tor or a proxy always keeps its own partition, so its logins never mix with apps on another route. |
 
 ### What gets cleared
 

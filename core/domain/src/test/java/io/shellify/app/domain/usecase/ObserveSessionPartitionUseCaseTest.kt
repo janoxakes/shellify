@@ -3,6 +3,8 @@ package io.shellify.app.domain.usecase
 import io.mockk.every
 import io.mockk.mockk
 import io.shellify.app.domain.model.Category
+import io.shellify.app.domain.model.CustomProxy
+import io.shellify.app.domain.model.ProxyType
 import io.shellify.app.domain.model.SessionPartition
 import io.shellify.app.domain.model.WebApp
 import io.shellify.app.domain.repository.CategoryRepository
@@ -29,8 +31,8 @@ class ObserveSessionPartitionUseCaseTest {
         resolveIsolationId = ResolveIsolationIdUseCase(),
     )
 
-    private val sharedPartition = SessionPartition("cat_7", isIncognito = false)
-    private val privatePartition = SessionPartition("private", isIncognito = false)
+    private val sharedPartition = SessionPartition("cat_7", isIncognito = false, useTor = false)
+    private val privatePartition = SessionPartition("private", isIncognito = false, useTor = false)
 
     @Test
     fun `follows sharing being switched off and on again`() = assertEmits(sharedPartition, privatePartition, sharedPartition) {
@@ -41,7 +43,7 @@ class ObserveSessionPartitionUseCaseTest {
     @Test
     fun `follows the app moving to another category`() {
         val other = Category(id = 8, name = "Work", sharedSpace = true)
-        assertEmits(sharedPartition, SessionPartition("cat_8", isIncognito = false), privatePartition) {
+        assertEmits(sharedPartition, SessionPartition("cat_8", isIncognito = false, useTor = false), privatePartition) {
             categories.value = listOf(shared, other)
             apps.value = listOf(app.copy(categoryId = 8))
             apps.value = listOf(app.copy(categoryId = null))
@@ -55,14 +57,51 @@ class ObserveSessionPartitionUseCaseTest {
 
     @Test
     fun `follows incognito being switched on`() =
-        assertEmits(sharedPartition, SessionPartition("private", isIncognito = true)) {
+        assertEmits(sharedPartition, SessionPartition("private", isIncognito = true, useTor = false)) {
             apps.value = listOf(app.copy(alwaysIncognito = true))
         }
 
     @Test
-    fun `follows Tor being switched on and off again`() = assertEmits(sharedPartition, privatePartition, sharedPartition) {
-        apps.value = listOf(app.copy(useTor = true))
-        apps.value = listOf(app)
+    fun `follows Tor being switched on and off again`() =
+        assertEmits(sharedPartition, privatePartition.copy(useTor = true), sharedPartition) {
+            apps.value = listOf(app.copy(useTor = true))
+            apps.value = listOf(app)
+        }
+
+    @Test
+    fun `follows Tor in an app that shares no space, although its storage stays the same`() {
+        apps.value = listOf(app.copy(categoryId = null))
+        assertEmits(privatePartition, privatePartition.copy(useTor = true), privatePartition) {
+            apps.value = listOf(app.copy(categoryId = null, useTor = true))
+            apps.value = listOf(app.copy(categoryId = null))
+        }
+    }
+
+    @Test
+    fun `follows Tor in an incognito app`() {
+        val incognito = app.copy(alwaysIncognito = true)
+        val partition = SessionPartition("private", isIncognito = true, useTor = false)
+        apps.value = listOf(incognito)
+        assertEmits(partition, partition.copy(useTor = true), partition) {
+            apps.value = listOf(incognito.copy(useTor = true))
+            apps.value = listOf(incognito)
+        }
+    }
+
+    @Test
+    fun `follows every change of the proxy`() {
+        val proxy = CustomProxy(ProxyType.HTTP, "proxy.example", 8080, "alice", "old")
+        val renewed = proxy.copy(password = "new")
+        assertEmits(
+            sharedPartition,
+            privatePartition.copy(customProxy = proxy),
+            privatePartition.copy(customProxy = renewed),
+            sharedPartition,
+        ) {
+            apps.value = listOf(app.copy(customProxy = proxy))
+            apps.value = listOf(app.copy(customProxy = renewed))
+            apps.value = listOf(app)
+        }
     }
 
     @Test

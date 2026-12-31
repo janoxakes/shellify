@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.shellify.app.core.clientcert.ClientCertificateManager
 import io.shellify.app.core.clientcert.ClientCertificateSession
+import io.shellify.app.core.engine.BrowserEngine
 import io.shellify.app.core.engine.GeckoViewEngine
 import io.shellify.app.core.engine.TorManager
 import io.shellify.app.core.engine.TorState
@@ -73,11 +74,16 @@ class WebViewViewModel(
     private val _linkEvents = MutableSharedFlow<WebViewLinkEvent>(extraBufferCapacity = 1)
     val linkEvents: SharedFlow<WebViewLinkEvent> = _linkEvents.asSharedFlow()
 
+    val findInPage = FindInPageController(_uiState, canSearch = ::canUseLinks)
+
     private val _permissionDialog = MutableStateFlow<PermissionDialogState>(PermissionDialogState.Hidden)
     val permissionDialog: StateFlow<PermissionDialogState> = _permissionDialog.asStateFlow()
 
     // Holds the pending callback from the engine until the user answers the dialog.
     private var pendingPermissionResult: ((Boolean) -> Unit)? = null
+
+    // Tag of the notification that is shown once the user allows it. Main thread only.
+    private var tagAwaitingPermission: String? = null
 
     // An update reads the stored app and saves it again, so two at once could undo each other.
     private val saveLock = Mutex()
@@ -99,9 +105,11 @@ class WebViewViewModel(
 
     /**
      * What a session that replaces this one, in another partition, has to open. The next session may
-     * be a normal one that keeps history, so an incognito session never passes on what it has shown.
+     * be a normal one that keeps history or has no Tor, so an incognito or Tor session never passes on
+     * what it has shown.
      */
-    val linkForNextSession: String? get() = pendingLink ?: openedLink.takeUnless { initialApp.alwaysIncognito }
+    val linkForNextSession: String?
+        get() = pendingLink ?: openedLink.takeUnless { initialApp.alwaysIncognito || initialApp.useTor }
 
     /** True from [onPartitionLeft] until the restart: this session must not load anything more. */
     var isPartitionLeft = false
@@ -167,6 +175,7 @@ class WebViewViewModel(
         loadFailed = false
         url?.let { visitedUrls += it }
         _uiState.update { it.copy(isReadingModeActive = false, isPageLoaded = false) }
+        findInPage.close()
     }
 
     fun onPageFinished(url: String?) {
@@ -178,6 +187,14 @@ class WebViewViewModel(
     }
 
     fun onError(code: Int, desc: String) {
+        // Shellify's own decision, so neither Tor nor a missing connection can be the reason.
+        if (code == BrowserEngine.ERROR_HTTP_BLOCKED || code == GeckoViewEngine.ERROR_ROUTE_TAKEN) {
+            loadFailed = true
+            _uiState.update { it.copy(error = WebLoadError.from(code, desc), isPageLoaded = true, isRetrying = false) }
+            return
+        }
+        // Gecko also reports how the page ended after a login that was refused, but no longer why.
+        if (loadFailed && _uiState.value.error == WebLoadError.ProxyLogin) return
         // Suppress errors that arrive while the Tor circuit is not yet ready. They indicate
         // SOCKS-proxy unavailability (expected during bootstrapping), not real page failures.
         // The Tor connecting overlay covers the screen during this phase, so surfacing an
@@ -190,8 +207,14 @@ class WebViewViewModel(
         loadFailed = true
         val isCutOff = isCutOffWithTor()
         if (isCutOff) hasLoadFailedWithoutTor = true
-        val error = if (isCutOff) WebLoadError.SharedTorDown else WebLoadError.from(code, desc)
+        val error = if (isCutOff) WebLoadError.SharedTorDown else WebLoadError.from(code, desc, isProxied = initialApp.customProxy != null)
         _uiState.update { it.copy(error = error, isPageLoaded = true) }
+    }
+
+    /** The page before the blocked one was never replaced, so nothing loads that would clear the error. */
+    fun onBlockedPageLeft() {
+        loadFailed = false
+        _uiState.update { it.copy(error = null, isPageLoaded = true, isRetrying = false) }
     }
 
     fun onSslError(error: String) {
@@ -200,7 +223,8 @@ class WebViewViewModel(
     }
 
     /** Whether a plain app has no connection because an earlier Tor app put the whole process on Tor. */
-    private fun isCutOffWithTor(): Boolean = !initialApp.useTor && initialApp.engineType == EngineType.GECKOVIEW &&
+    private fun isCutOffWithTor(): Boolean = !initialApp.useTor && initialApp.customProxy == null &&
+        initialApp.engineType == EngineType.GECKOVIEW &&
         torManager?.isSharedByAllApps?.value == true && _uiState.value.torState !is TorState.Ready
 
     fun onRetry() {
@@ -209,7 +233,7 @@ class WebViewViewModel(
             return
         }
         _uiState.update { it.copy(isRetrying = true) }
-        if (isCutOffWithTor()) {
+        if (_uiState.value.error != WebLoadError.HttpBlocked && isCutOffWithTor()) {
             reconnectSharedTor()
             return
         }
@@ -236,6 +260,7 @@ class WebViewViewModel(
     fun toggleReadingMode() {
         val nowActive = !_uiState.value.isReadingModeActive
         _uiState.update { it.copy(isReadingModeActive = nowActive) }
+        findInPage.close()
         viewModelScope.launch {
             if (nowActive) {
                 _commands.emit(WebViewCommand.LoadReadingMode)
@@ -273,7 +298,8 @@ class WebViewViewModel(
 
     /** True when the app must now run elsewhere than in the partition this session was opened with. */
     fun hasLeftPartition(current: SessionPartition): Boolean = when {
-        current.isIncognito != initialApp.alwaysIncognito -> true
+        current.isIncognito != initialApp.alwaysIncognito || current.useTor != initialApp.useTor -> true
+        current.customProxy != initialApp.customProxy -> true
         // An incognito session has its own ephemeral id, which never equals the stored one.
         current.isIncognito -> false
         else -> current.isolationId != sessionIsolationId
@@ -372,6 +398,7 @@ class WebViewViewModel(
             it is WebViewCommand.LoadUrl || it is WebViewCommand.Reload || it is WebViewCommand.LoadReadingMode
         }
         onOpenLinkDismissed()
+        findInPage.close()
     }
 
     private fun storeLink(link: String?): Boolean {
@@ -593,18 +620,36 @@ class WebViewViewModel(
      * Called when the engine or JS bridge delivers a notification.
      * Delegates to PwaNotificationDispatcher for all gating and posting logic.
      */
-    fun onNotificationReceived(title: String, body: String?, iconUrl: String?, tag: String?) {
+    fun onNotificationReceived(
+        title: String,
+        body: String?,
+        iconUrl: String?,
+        tag: String?,
+        isSilentUpdate: Boolean = false,
+    ) {
         val app = currentApp()
         val disp = notificationDispatcher ?: return
         viewModelScope.launch {
-            val result = disp.dispatch(app, title, body, iconUrl, tag)
+            val result = disp.dispatch(app, title, body, iconUrl, tag, isSilentUpdate)
             if (result == PwaNotificationDispatcher.DispatchResult.Dropped.NotAsked) {
+                tagAwaitingPermission = tag
                 onNotificationPermissionRequested { granted ->
-                    if (granted) {
+                    // The site may have closed it while the user was still being asked.
+                    if (granted && tagAwaitingPermission == tag) {
                         viewModelScope.launch { disp.dispatch(currentApp(), title, body, iconUrl, tag) }
                     }
                 }
             }
+        }
+    }
+
+    /** Called when the site closed the notification it had shown under [tag]. */
+    fun onNotificationClosed(tag: String) {
+        val appId = initialApp.id
+        val disp = notificationDispatcher ?: return
+        viewModelScope.launch {
+            if (tagAwaitingPermission == tag) tagAwaitingPermission = null
+            disp.close(appId, tag)
         }
     }
 
@@ -615,6 +660,11 @@ class WebViewViewModel(
         // Keeps the address out of clipboard previews and keyboard history. Other apps' links are
         // ordinary text, and hiding them would only make a paste harder to recognise.
         WebViewLinkEvent.Copy(url, isSensitive = app.alwaysIncognito || app.useTor)
+    }
+
+    /** Never for an app with Tor or a proxy: the browser would contact the site with the user's real address. */
+    fun onOpenInBrowser(currentUrl: String?) {
+        if (currentApp().canLeaveForBrowser) emitLinkEvent(currentUrl) { WebViewLinkEvent.OpenInBrowser(it) }
     }
 
     private fun emitLinkEvent(currentUrl: String?, event: (String) -> WebViewLinkEvent) {

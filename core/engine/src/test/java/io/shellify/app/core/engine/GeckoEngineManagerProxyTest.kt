@@ -21,7 +21,7 @@ class GeckoEngineManagerProxyTest {
     fun setUp() {
         val context = mockk<android.content.Context>(relaxed = true)
         manager = GeckoEngineManager(context)
-        manager.torRouting = GeckoTorRouting(FakeGeckoPrefStore(), CoroutineScope(UnconfinedTestDispatcher()))
+        manager.routing = GeckoRouting(FakeGeckoPrefStore(), CoroutineScope(UnconfinedTestDispatcher()))
         // Override the runtimeFactory so tests never call real GeckoRuntime.create().
         manager.runtimeFactory = { mockk<GeckoRuntime>(relaxed = true) }
     }
@@ -37,10 +37,10 @@ class GeckoEngineManagerProxyTest {
         // Every plain app and every return to an app calls getRuntime(). It used to reset the proxy
         // under a running Tor page, which then loaded directly.
         val prefs = FakeGeckoPrefStore()
-        val routing = GeckoTorRouting(prefs, backgroundScope)
-        manager.torRouting = routing
+        val routing = GeckoRouting(prefs, backgroundScope)
+        manager.routing = routing
         manager.getRuntime()
-        assertTrue(routing.enter())
+        assertTrue(routing.enterTor())
         val writes = prefs.writes.size
 
         manager.getRuntime()
@@ -53,12 +53,25 @@ class GeckoEngineManagerProxyTest {
     @Test
     fun `G3 - creating the runtime states the direct route explicitly`() = runTest {
         val prefs = FakeGeckoPrefStore()
-        manager.torRouting = GeckoTorRouting(prefs, this)
+        manager.routing = GeckoRouting(prefs, this)
 
         manager.getRuntime()
         testScheduler.advanceUntilIdle()
 
         assertEquals(5, prefs.values["network.proxy.type"])
+    }
+
+    @Test
+    fun `G3b - a new runtime goes straight to the route of the app that started it`() = runTest {
+        val prefs = FakeGeckoPrefStore()
+        manager.routing = GeckoRouting(prefs, this)
+
+        manager.getRuntime()
+        manager.routing.reserve(GeckoRoute.Tor)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals("the direct route must not be set at all", emptyList<Any>(), prefs.writes.filter { it == ("network.proxy.type" to 5) })
+        assertEquals(1, prefs.values["network.proxy.type"])
     }
 
     @Test

@@ -83,6 +83,18 @@ class StartDestinationTest {
     }
 
     @Test
+    fun updateFrom150_routesToWhatsNew() {
+        assertEquals(
+            Screen.WhatsNew.route,
+            resolveStartDestination(
+                consentVersion = ThemeManager.CURRENT_CONSENT_VERSION,
+                onboardingDone = true,
+                whatsNewVersion = ThemeManager.WHATS_NEW_VERSION_1_5_0,
+            ),
+        )
+    }
+
+    @Test
     fun whatsNewGate_skippedWhenOnboardingNotDone() {
         // Onboarding gate takes priority over What's New gate.
         assertEquals(
@@ -105,6 +117,17 @@ class StartDestinationTest {
                 onboardingDone = true,
                 whatsNewVersion = 0,
             ),
+        )
+    }
+
+    @Test
+    fun usersOfVersion143_seeThePrivacyChangesFirst_thenWhatsNew() {
+        val consentOf143 = 3
+        val whatsNewOf143 = 2
+        assertEquals(Screen.UpdateConsent.route, resolveStartDestination(consentOf143, true, whatsNewOf143))
+        assertEquals(
+            Screen.WhatsNew.route,
+            resolveStartDestination(ThemeManager.CURRENT_CONSENT_VERSION, true, whatsNewOf143),
         )
     }
 

@@ -11,7 +11,8 @@ Key files:
 - `ShellifyApplication.kt`: custom `Application` subclass; manual DI container using `lazy val`s; implements the `*ServiceProvider` interfaces the other modules cast it to (`WebViewServiceProvider`, `BackupServiceProvider`, ...)
 - `StartupWork.kt`: which part of the startup work each process needs; Android runs `ShellifyApplication` in all of them
 - `TorExitHost.kt`: what `TorExit` (`feature:webview`) needs from the application to end the process
-- `presentation/ReopenActivity.kt`: opens again what the user opened while the process was ending; runs in its own process
+- `ProcessRestarter.kt`: ends the process and opens an app in a new one, if the running process belongs to another proxy, Tor or the direct route; gives up with a message if a backup or an installation keeps it waiting. Background audio, also paused, holds back an automatic restart; one the user asks for stops it first
+- `presentation/ReopenActivity.kt`: opens an app again once the ending process is gone; runs in its own process
 - `presentation/MainActivity.kt`: single Compose activity; edge-to-edge, locale wrapping, theme reveal animation, `FLAG_SECURE` screenshot protection, deep-link handling
 - `presentation/navigation/AppNavigation.kt`: `NavHost` with all route definitions and the bottom navigation bar (Home, Categories, Shortcuts, Settings)
 - `presentation/navigation/Screen.kt`: sealed class of typed route strings
@@ -126,7 +127,8 @@ graph TD
 | Application ID | `app/build.gradle.kts` → `applicationId` | `io.shellify.app` |
 | Version name / code | `app/build.gradle.kts` → `defaultConfig` | Taken from git: the code is the number of commits, the name is the latest `v*` tag. Don't set them by hand |
 | ProGuard rules | `app/proguard-rules.pro` | Applied in `release` build type only |
-| Network security | `res/xml/network_security_config.xml` | Restricts cleartext traffic |
+| Network security | `res/xml/network_security_config.xml` | Permits cleartext traffic, because Android has no setting per web app. Shellify blocks it itself for every app without **Allow HTTP**, see `core/engine/README.md` |
+| Background audio | `AndroidManifest.xml` | `BackgroundAudioService` has the type `mediaPlayback` and needs `FOREGROUND_SERVICE_MEDIA_PLAYBACK`. Google Play asks for a declaration of that use |
 | File sharing | `res/xml/file_paths.xml` | Required for backup file export via `FileProvider` |
 | Detekt | `config/detekt/detekt.yml` (root) | Applied via `detekt { }` block in `build.gradle.kts` |
 | Lint | `config/lint/lint.xml` (root) | Applied via `lint { lintConfig = ... }` |

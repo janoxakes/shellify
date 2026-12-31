@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -26,8 +27,10 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.VpnKeyOff
 import androidx.compose.material.icons.filled.VpnLock
 import androidx.compose.material.icons.filled.Warning
@@ -62,6 +65,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import io.shellify.app.domain.model.CustomProxy
 import io.shellify.app.domain.model.EngineType
 import io.shellify.app.domain.model.LockType
 import io.shellify.app.domain.model.WebApp
@@ -87,6 +91,8 @@ fun WebViewControlCenter(
     onShareLink: () -> Unit = {},
     onCopyLink: () -> Unit = {},
     onOpenLink: () -> Unit = {},
+    onOpenInBrowser: () -> Unit = {},
+    onFindInPage: () -> Unit = {},
 ) {
     var showSheet by remember { mutableStateOf(false) }
 
@@ -128,6 +134,8 @@ fun WebViewControlCenter(
                 onShareLink = { showSheet = false; onShareLink() },
                 onCopyLink = { showSheet = false; onCopyLink() },
                 onOpenLink = { showSheet = false; onOpenLink() },
+                onOpenInBrowser = { showSheet = false; onOpenInBrowser() },
+                onFindInPage = { showSheet = false; onFindInPage() },
             )
         }
     }
@@ -151,9 +159,12 @@ fun WebViewControlCenterSheet(
     onShareLink: () -> Unit = {},
     onCopyLink: () -> Unit = {},
     onOpenLink: () -> Unit = {},
+    onOpenInBrowser: () -> Unit = {},
+    onFindInPage: () -> Unit = {},
 ) {
     var showClearDataDialog by remember { mutableStateOf(false) }
     var showPanicDialog by remember { mutableStateOf(false) }
+    var showLeaveIncognitoDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
     // Header: sheet title on the left; Tor state icons on the right (only for Tor apps).
@@ -235,6 +246,7 @@ fun WebViewControlCenterSheet(
                 }
             }
         }
+        pwaApp.customProxy?.takeUnless { pwaApp.useTor }?.let { ProxyCard(it) }
     }
     HorizontalDivider(modifier = Modifier.padding(horizontal = Dimens.spaceLg, vertical = Dimens.spaceSm))
     LinkActionsRow(onShareLink = onShareLink, onCopyLink = onCopyLink, onOpenLink = onOpenLink)
@@ -311,6 +323,24 @@ fun WebViewControlCenterSheet(
     HorizontalDivider(modifier = Modifier.padding(horizontal = Dimens.spaceLg))
     ListItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = { Icon(Icons.Default.Search, null) },
+        headlineContent = { Text(stringResource(R.string.webview_find_in_page)) },
+        modifier = Modifier.clickable { onFindInPage() },
+    )
+    HorizontalDivider(modifier = Modifier.padding(horizontal = Dimens.spaceLg))
+    if (pwaApp.canLeaveForBrowser) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
+            headlineContent = { Text(stringResource(R.string.webview_open_in_browser)) },
+            modifier = Modifier.clickable {
+                if (pwaApp.alwaysIncognito) showLeaveIncognitoDialog = true else onOpenInBrowser()
+            },
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = Dimens.spaceLg))
+    }
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = { Icon(Icons.AutoMirrored.Outlined.MenuBook, null) },
         headlineContent = {
             Text(
@@ -357,6 +387,17 @@ fun WebViewControlCenterSheet(
         )
     }
 
+    if (showLeaveIncognitoDialog) {
+        ConfirmDialog(
+            title = stringResource(R.string.webview_browser_incognito_title),
+            body = stringResource(R.string.webview_browser_incognito_body),
+            confirmLabel = stringResource(R.string.webview_open_in_browser),
+            onConfirm = { showLeaveIncognitoDialog = false; onOpenInBrowser() },
+            onDismiss = { showLeaveIncognitoDialog = false },
+            icon = Icons.AutoMirrored.Filled.OpenInNew,
+        )
+    }
+
     if (showPanicDialog) {
         ConfirmDialog(
             title = stringResource(R.string.webview_panic_confirm_title),
@@ -367,6 +408,35 @@ fun WebViewControlCenterSheet(
             icon = Icons.Default.DeleteForever,
             isDestructive = true,
         )
+    }
+}
+
+/** Browsers have neither Tor nor the proxy, so the site would see the user's real address. */
+internal val WebApp.canLeaveForBrowser: Boolean get() = !useTor && customProxy == null
+
+@Composable
+private fun ProxyCard(proxy: CustomProxy) {
+    val context = LocalContext.current
+    val description = stringResource(R.string.webview_proxy_active, proxy.address)
+    Card(
+        onClick = { Toast.makeText(context, description, Toast.LENGTH_SHORT).show() },
+        shape = RoundedCornerShape(Dimens.cornerXl),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(Dimens.borderDefault, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Dimens.spaceSm, vertical = Dimens.spaceXxs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        ) {
+            Icon(
+                Icons.Default.VpnKey,
+                contentDescription = description,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(Dimens.sizeSm),
+            )
+            Text(stringResource(R.string.webview_proxy_label), style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 

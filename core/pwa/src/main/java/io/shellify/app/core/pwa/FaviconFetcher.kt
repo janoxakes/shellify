@@ -20,17 +20,27 @@ class FaviconFetcher(
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .build(),
+    /** Major version of the installed Chromium, so that a website sees the same browser as in its app. */
+    private val chromeVersion: () -> Int? = { null },
 ) {
     /**
      * Downloads [iconUrl], saves to internal storage, and returns the local path.
      * Falls back to /favicon.ico from [siteUrl] if [iconUrl] is null.
      *
      * @param route get it from [SiteRouter] if the site may belong to a saved app.
+     * @param allowHttp whether the app may use plain HTTP.
      */
-    suspend fun fetch(iconUrl: String?, siteUrl: String, isolationId: String, route: SiteRoute = SiteRoute.Direct): String? =
+    suspend fun fetch(
+        iconUrl: String?,
+        siteUrl: String,
+        isolationId: String,
+        route: SiteRoute = SiteRoute.Direct,
+        allowHttp: Boolean = false,
+    ): String? =
         withContext(Dispatchers.IO) {
-            val uaMode = themeManager.defaultUaMode.first()
-            val userAgent = uaMode.uaString ?: UserAgentMode.CHROME_MOBILE.uaString!!
+            val version = chromeVersion()
+            // There is no engine here whose own user agent could be sent. Chrome is what the System WebView says by default.
+            val userAgent = themeManager.defaultUaMode.first().uaString(version) ?: UserAgentMode.CHROME_MOBILE.uaString(version)
             val origin = extractOrigin(siteUrl)
             val host = origin.removePrefix("https://").removePrefix("http://")
             val candidates = buildList {
@@ -39,11 +49,11 @@ class FaviconFetcher(
                 add("$origin/apple-touch-icon.png")
                 add("$origin/apple-touch-icon-precomposed.png")
                 // Google favicon service always returns a valid PNG: reliable last resort.
-                // It would learn which sites are used through Tor, so those go without an icon instead.
+                // It would learn which sites are used through Tor or a proxy, so those go without an icon instead.
                 if (route == SiteRoute.Direct && !isOnionUrl(origin)) add("https://www.google.com/s2/favicons?domain=$host&sz=128")
             }
 
-            val routed = client.on(route)
+            val routed = client.on(route, allowHttp)
             for (url in candidates) {
                 val bitmap = routed.load(url, userAgent, ::readBitmap) ?: continue
                 val file = saveIcon(bitmap, isolationId)

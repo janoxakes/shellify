@@ -63,12 +63,24 @@ data class WebAppEntity(
     @ColumnInfo(name = "dnd_end_hour") val dndEndHour: Int = -1,
     @ColumnInfo(name = "background_notifications_enabled") val backgroundNotificationsEnabled: Boolean = false,
     @ColumnInfo(name = "swipe_to_refresh_enabled") val swipeToRefreshEnabled: Boolean = true,
+    // Media
+    @ColumnInfo(name = "background_audio_enabled") val backgroundAudioEnabled: Boolean = false,
     // Privacy
     @ColumnInfo(name = "stealth_mode") val stealthMode: Boolean = false,
     @ColumnInfo(name = "cookie_auto_wipe") val cookieAutoWipe: Boolean = false,
     @ColumnInfo(name = "always_incognito") val alwaysIncognito: Boolean = false,
     @ColumnInfo(name = "tracker_blocking_enabled") val trackerBlockingEnabled: Boolean = false,
+    @ColumnInfo(name = "allow_http") val allowHttp: Boolean = false,
     // Tor
     @ColumnInfo(name = "use_tor") val useTor: Boolean = false,
     @ColumnInfo(name = "preserve_tor_identity") val preserveTorIdentity: Boolean = false,
-)
+    // Custom proxy
+    @ColumnInfo(name = "custom_proxy_type") val customProxyType: String = "NONE",
+    @ColumnInfo(name = "custom_proxy_host") val customProxyHost: String? = null,
+    @ColumnInfo(name = "custom_proxy_port") val customProxyPort: Int? = null,
+    @ColumnInfo(name = "custom_proxy_username") val customProxyUsername: String? = null,
+    @ColumnInfo(name = "custom_proxy_password") val customProxyPassword: String? = null,
+) {
+    /** Names no values, because one of them is the password of the proxy. */
+    override fun toString(): String = "WebAppEntity(id=$id)"
+}

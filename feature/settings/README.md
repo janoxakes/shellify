@@ -24,7 +24,7 @@ Both panels live in the same module because they share the same `core:*` depende
 ```kotlin
 class AppSettingsViewModel(
     private val getWebAppById: GetWebAppById,
-    private val saveWebApp: SaveWebApp,
+    private val updateWebApp: UpdateWebApp,
     private val deleteWebApp: DeleteWebApp,
     private val clearIsolatedData: ClearIsolatedData,
     private val createShortcut: CreateShortcut,
@@ -34,25 +34,28 @@ class AppSettingsViewModel(
 
 | Toggle / Action | Use case / Manager called |
 |---|---|
-| Fullscreen | `saveWebApp(app.copy(fullscreen = !fullscreen))` |
-| Ad-block | `saveWebApp(app.copy(adBlockEnabled = !adBlockEnabled))` |
-| Translation enabled | `saveWebApp(app.copy(translationConfig = ...))` |
-| Lock type (NONE / PASSWORD / SYSTEM) | `securityManager.setLockType(webAppId, lockType)` + `saveWebApp` |
-| User-agent mode | `setUaMode(mode)`; `null` follows the global default |
+| Fullscreen | `updateWebApp(appId) { it.copy(isFullscreen = ...) }`: only this field of the stored app changes, so a copy that is out of date cannot undo other settings |
+| Ad-block | `updateWebApp(appId) { it.copy(adBlockEnabled = ...) }` |
+| Translation enabled | `updateWebApp(appId) { it.copy(translateEnabled = ...) }` |
+| Lock type (NONE / PASSWORD / SYSTEM) | `securityManager.setLockType(webAppId, lockType)` + `updateWebApp` |
+| User-agent mode | `setUaMode(mode)`; `null` follows the global default. `UserAgentSheet` shows the choices here and in the global settings |
 | Clear isolated data | `clearIsolatedData(webAppId)` |
 | Create shortcut | `createShortcut(webApp)` |
 | Delete | `deleteWebApp(webAppId)` → emit `NavigateToHome` |
-| **Stealth mode** | `update { it.copy(stealthMode = !it.stealthMode) }`: hides PWA identity in Android recents |
 | **Always incognito** | `update { it.copy(alwaysIncognito = !it.alwaysIncognito) }`: every launch uses an ephemeral session |
 | **Tracker blocking** | `update { it.copy(trackerBlockingEnabled = !it.trackerBlockingEnabled) }`: enables EasyPrivacy domain list in `AdBlocker`. Hidden for GeckoView apps, where the ad-block switch also blocks trackers |
+| **Background audio** | `toggleBackgroundAudio()`: sound goes on with the screen off or behind another app. An open app takes it over on return |
+| **Allow HTTP** | `toggleAllowHttp()`: lets the app use plain HTTP. An open app takes it over on return or Retry |
 
 ### Privacy section in `AppSettingsScreen` (Phase 2)
 
-A new **Privacy** section was inserted between the **Control center** section and the **Browser Engine** section. It contains 3 toggle rows backed by the methods above:
+A new **Privacy** section was inserted between the **Control center** section and the **Browser Engine** section. It contains these toggle rows, backed by the methods above:
 
-1. Stealth mode: `Icons.Default.VisibilityOff`
-2. Always incognito: `Icons.Default.VisibilityOff`
-3. Block trackers: `Icons.Default.Security` (TrackChanges fallback), only for System WebView apps
+1. Always incognito: `Icons.Default.VisibilityOff`
+2. Block trackers: `Icons.Default.Security` (TrackChanges fallback), only for System WebView apps
+3. Allow HTTP: `Icons.Default.Http`
+
+`WebApp.stealthMode` is stored but has no row and no effect yet.
 
 ### Client certificates
 
@@ -81,10 +84,26 @@ New `AppSettingsViewModel` methods:
 
 | Method | Effect |
 |---|---|
-| `toggleUseTor()` | Flips `WebApp.useTor` and persists |
+| `toggleUseTor()` | Flips `WebApp.useTor`, removes a proxy, and persists |
 | `togglePreserveTorIdentity()` | Flips `WebApp.preserveTorIdentity` and persists |
 | `resetClientCertificate(choice)` | Forgets one remembered client certificate; the site asks again at its next connection |
 | `onNewTorIdentity()` | Emits `AppSettingsCommand.NewTorIdentity` |
+
+### Proxy row in `AppSettingsScreen`
+
+**Use a proxy** (`components/ProxySettings.kt`) follows the Tor rows. It opens a dialog for the type (SOCKS5 or HTTP), the
+address and, for HTTP only, a login: GeckoView cannot log in to a SOCKS5 proxy, so the dialog says that instead of offering fields without
+an effect. It needs GeckoView like Tor. A proxy that is set can be turned off with either engine, after a confirmation,
+because the app then shows the user's own address again.
+
+Tor and a proxy replace each other, and a message says which one was turned off. `ProxyForm` holds what is typed until it is right; its
+text form never contains the login. How the process keeps the proxies of several apps apart is described in `core/engine/README.md`.
+
+| Method | Effect |
+|---|---|
+| `openProxyForm()`, `setProxyForm(form)`, `dismissProxyForm()` | The dialog and what is typed in it |
+| `saveProxy()` | Stores the proxy and turns Tor off, or shows what is wrong |
+| `requestProxyOff()`, `dismissProxyOffDialog()`, `removeProxy()` | Turns the proxy off after a confirmation and deletes its address and login |
 
 ### `AppSettingsScreen`
 
@@ -120,6 +139,7 @@ class GlobalSettingsViewModel(
 | Accent color | `ThemeManager` → DataStore |
 | Language (en/fr/ar) | `ThemeManager.selectedLanguage` → DataStore + `AppCompatDelegate` |
 | Backup location + schedule | `BackupManager` |
+| Restore | `BackupManager`; when the backup has website sign-ins, `restartApp` starts the app anew |
 | GeckoView install / uninstall | `GeckoEngineManager.install()` / `.uninstall()` |
 | Ad blocker for GeckoView apps: choose / cancel / update / remove (`AdBlockerItem`, shown once GeckoView is installed) | `GeckoEngineManager.adBlockAddons` |
 | Wipe all data | `WipeAllData` use case → clears Room DB + DataStore + isolated profiles |
@@ -188,7 +208,7 @@ Reached from the top-bar overflow menu on `HomeScreen`.
 graph LR
     subgraph App Settings
         ASS[AppSettingsScreen]
-        ASS -->|fullscreen toggle| SWA[SaveWebApp]
+        ASS -->|fullscreen toggle| SWA[UpdateWebApp]
         ASS -->|adblock toggle| SWA
         ASS -->|lock type| SM[SecurityManager]
         ASS -->|clear data| CID[ClearIsolatedData]

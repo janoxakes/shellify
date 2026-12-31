@@ -41,7 +41,12 @@ internal class HttpContent(
     private val pageUrl: String?,
     private val expectedMimeType: String?,
     private val cookies: DownloadCookies,
+    private val isBlocked: (String) -> Boolean = { false },
 ) : DownloadContent {
+
+    // Set on the thread that downloads and only read there, while bytes arrive.
+    override var expectedSize: Long? = null
+        private set
 
     override suspend fun writeTo(out: OutputStream) {
         var target = url
@@ -65,6 +70,7 @@ internal class HttpContent(
 
     private fun connect(target: String): HttpURLConnection {
         if (!isHttpUrl(target)) throw IOException("Unsupported download address")
+        if (isBlocked(target)) throw IOException("Plain HTTP is not allowed for this app")
         val connection = URL(target).openConnection() as HttpURLConnection
         return connection.apply {
             instanceFollowRedirects = false
@@ -96,6 +102,7 @@ internal class HttpContent(
             throw IOException("Got a web page instead of the file")
         }
         val expectedLength = connection.contentLengthLong
+        expectedSize = expectedLength.takeIf { it > 0 }
         val written = connection.inputStream.use { copyAll(it, out) }
         if (expectedLength > written) throw IOException("Connection lost after $written of $expectedLength bytes")
     }

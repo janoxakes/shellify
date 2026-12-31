@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +56,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
+import io.shellify.app.AppRestart
 import io.shellify.app.ShellifyApplication
 import io.shellify.app.core.engine.GeckoInstallState
 import io.shellify.app.core.locale.LocaleHelper
@@ -172,6 +174,7 @@ fun AppNavigation(
                             app.deleteWebApp,
                             app.getCategories,
                             app.saveWebApp,
+                            app.updateWebApp,
                             app.dataCleaner,
                             app,
                             app.pwaAnalyzer,
@@ -210,7 +213,7 @@ fun AppNavigation(
                 AddScreen(
                     viewModel = remember(appId) {
                         AddViewModel(
-                            appId, app.getWebAppById, app.getWebAppByName, app.saveWebApp,
+                            appId, app.getWebAppById, app.getWebAppByName, app.saveWebApp, app.updateWebApp,
                             app.getCategories, app.pwaAnalyzer, app.faviconFetcher,
                             app.geckoEngineManager, app.themeManager,
                             app.simpleIconsManager, app, app.passwordManager,
@@ -237,7 +240,7 @@ fun AppNavigation(
                         AppSettingsViewModel(
                             appId,
                             app.getWebAppById,
-                            app.saveWebApp,
+                            app.updateWebApp,
                             app.deleteWebApp,
                             app.dataCleaner,
                             app,
@@ -302,7 +305,7 @@ fun AppNavigation(
                         ShortcutsViewModel(
                             context = app,
                             getWebApps = app.getWebApps,
-                            saveWebApp = app.saveWebApp,
+                            updateWebApp = app.updateWebApp,
                             analyzer = app.pwaAnalyzer,
                             faviconFetcher = app.faviconFetcher,
                             simpleIconsManager = app.simpleIconsManager,
@@ -317,10 +320,11 @@ fun AppNavigation(
                     viewModel = remember {
                         GlobalSettingsViewModel(
                             app.themeManager, app.dataCleaner,
-                            app.getWebApps, app.saveWebApp,
+                            app.getWebApps, app.updateWebApp,
                             app.passwordManager, app.backupSettings, app.backupManager, app,
                             app.geckoEngineManager, app.simpleIconsManager,
                             onGeckoInstalled = { app.injectAndLoadGeckoView() },
+                            restartApp = AppRestart(app)::restart,
                         )
                     },
                     onLicenses = { navController.navigate(Screen.Licenses.route) },
@@ -388,7 +392,13 @@ fun AppNavigation(
                         coroutineScope.launch {
                             app.themeManager.setConsentVersion(ThemeManager.CURRENT_CONSENT_VERSION)
                         }
-                        navController.navigate(Screen.Home.route) {
+                        // An app update often brings new features too, so What's New may still be due.
+                        val next = resolveStartDestination(
+                            ThemeManager.CURRENT_CONSENT_VERSION,
+                            onboardingDone == true,
+                            whatsNewVersion!!,
+                        )
+                        navController.navigate(next) {
                             popUpTo(Screen.UpdateConsent.route) { inclusive = true }
                         }
                     },
@@ -396,7 +406,10 @@ fun AppNavigation(
             }
 
             composable(Screen.WhatsNew.route) {
+                // Kept, because "Got it" stores the new version while the screen is still fading out.
+                val seenVersion = rememberSaveable { whatsNewVersion!! }
                 WhatsNewScreen(
+                    seenVersion = seenVersion,
                     onDismissed = {
                         coroutineScope.launch {
                             app.themeManager.setWhatsNewVersion(ThemeManager.CURRENT_WHATS_NEW_VERSION)

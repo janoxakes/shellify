@@ -2,6 +2,7 @@ package io.shellify.app.core.engine
 
 import android.graphics.Bitmap
 import android.view.View
+import io.shellify.app.core.audio.PageAudio
 import io.shellify.app.core.clientcert.ClientCertificateRequest
 import io.shellify.app.core.download.DownloadRequest
 
@@ -12,6 +13,13 @@ interface BrowserEngineCallback {
     fun onTitleChanged(title: String?)
     fun onIconReceived(icon: Bitmap?)
     fun onError(errorCode: Int, description: String)
+
+    /**
+     * The user went back from a page reported with [BrowserEngine.ERROR_HTTP_BLOCKED]. The page before it
+     * was never replaced and does not load again, so the host only has to show it.
+     */
+    fun onBlockedPageLeft() {}
+
     fun onSslError(error: String)
     fun onExternalLink(url: String)
     fun onShowCustomView(view: View?, callback: Any?)
@@ -22,9 +30,15 @@ interface BrowserEngineCallback {
 
     fun onNotificationReceived(title: String, body: String?, iconUrl: String?, tag: String?)
 
+    /** The site closed the notification it had shown under [tag]. Default: leave it, for hosts that show none. */
+    fun onNotificationClosed(tag: String) {}
+
     fun onNotificationPermissionRequested(onResult: (Boolean) -> Unit)
 
     fun onRequestIntercepted(url: String, blocked: Boolean) {}
+
+    /** What the page and its popups play has changed. Only for apps with background audio. */
+    fun onAudioChanged(audio: PageAudio) {}
 
     /**
      * A page opened a new window (`window.open()` / `target="_blank"`), typically an OAuth /

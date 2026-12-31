@@ -64,6 +64,30 @@ class WebViewErrorScreenScreenshotTest {
     }
 
     @Test
+    fun httpBlocked() {
+        render(WebLoadError.HttpBlocked)
+        composeTestRule.onRoot().captureRoboImage(roborazziOptions = screenshotOptions)
+    }
+
+    @Test
+    fun routeTaken() {
+        render(WebLoadError.RouteTaken)
+        composeTestRule.onRoot().captureRoboImage(roborazziOptions = screenshotOptions)
+    }
+
+    @Test
+    fun proxyUnavailable() {
+        render(WebLoadError.ProxyUnavailable)
+        composeTestRule.onRoot().captureRoboImage(roborazziOptions = screenshotOptions)
+    }
+
+    @Test
+    fun proxyLogin() {
+        render(WebLoadError.ProxyLogin)
+        composeTestRule.onRoot().captureRoboImage(roborazziOptions = screenshotOptions)
+    }
+
+    @Test
     fun generic() {
         render(WebLoadError.Generic("net::ERR_FAILED"))
         composeTestRule.onRoot().captureRoboImage(roborazziOptions = screenshotOptions)

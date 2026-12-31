@@ -47,6 +47,19 @@ No account, no cloud, no analytics. Free and open source, for Android 8.0 and la
 3. Choose what you need: ad blocking, lock, incognito, Tor and more.
 4. Add it to your home screen and open it like any other app.
 
+### Which file to download
+
+Each release has one APK per processor type, about half the size of the universal one. Obtainium chooses the right file for you.
+
+| File | For | Size |
+|---|---|---|
+| `app-arm64-v8a-release.apk` | Nearly every phone of the last years | about 30 MB |
+| `app-universal-release.apk` | Every phone. Take this one if you are not sure | about 60 MB |
+| `app-armeabi-v7a-release.apk` | Older 32-bit phones | about 30 MB |
+| `app-x86_64-release.apk`, `app-x86-release.apk` | Emulators and some Chromebooks | about 30 MB |
+
+You can switch between these files later: install the other one over it, and your data stays.
+
 ## Features
 
 ### Keep it private
@@ -56,6 +69,7 @@ No account, no cloud, no analytics. Free and open source, for Android 8.0 and la
 - **Ad and tracker blocking**, on or off per app
 - **Always incognito**: forget the site's data when the app is closed
 - **Tor**: send a web app through Tor, `.onion` sites included
+- **Proxy**: send a web app through your own SOCKS5 or HTTP proxy
 - **Network log**: see which addresses a web app contacted
 
 ### Keep it safe
@@ -63,7 +77,7 @@ No account, no cloud, no analytics. Free and open source, for Android 8.0 and la
 - **App lock**: password, fingerprint or face, chosen per app
 - **Passkeys** with [a password manager that accepts Shellify](#passkeys)
 - **Client certificates (mTLS)**: choose one that is installed in Android when a site asks for it. With GeckoView, a site that names the certificate authorities it accepts cannot ask; use System WebView for such a site
-- **HTTPS only**: plain HTTP is refused, except on localhost and `.onion` sites
+- **HTTPS by default**: plain HTTP is refused, except on localhost and `.onion` sites. You can allow it for a single app, for example for a device in your home network
 - **Screenshot protection**: optional, also hides Shellify in the recent apps screen
 - **Emergency wipe**: delete all web apps and their data at once
 
@@ -71,28 +85,32 @@ No account, no cloud, no analytics. Free and open source, for Android 8.0 and la
 
 - **Home-screen shortcuts** with the site's icon, a brand icon or your own image
 - **Notifications** per app, with quiet hours and a history
-- **Downloads and file uploads**
-- **Links**: share, copy or open one, or send a link from another app to the matching web app
+- **Background audio** per app: music, radio and podcasts go on with the screen off, with buttons in the notification. Off by default
+- **Downloads with a progress notification, and file uploads**
+- **Links**: share, copy or open one, continue a page in your browser, or send a link from another app to the matching web app
+- **Find in page** with the number of matches
 - **Reading mode, fullscreen and pull to refresh**
 - **Translation** into 18 languages with Google Translate. Off by default, because the text of the page is sent to Google
-- **User agent** per app: Chrome mobile, Chrome desktop, Safari or default
+- **User agent** per app: the browser engine's own (default), Chrome mobile, Chrome desktop or Safari
 
 ### Make it yours
 
 - **Two engines**: Android System WebView, or Mozilla GeckoView as an optional download
-- **Encrypted backup**: one file, protected with your password, made by hand, weekly or monthly
+- **Encrypted backup**: your apps, settings and website sign-ins in one file, protected with your password, made by hand, weekly or monthly
 - **Repair screen**: when Shellify keeps crashing, it finds the cause and can save your apps, clear the damaged data and restore them
-- **Share a web app** as a link or QR code
+- **Share a web app** as a link or QR code, or share the plain website address
 - **Categories, search and themes** (light, dark, Material You)
 - **English, French and Arabic**
 
 ## Good to know
 
-- **Ad blocking is basic.** System WebView uses a small built-in list, GeckoView uses Mozilla's tracking protection. For GeckoView apps you can add uBlock Origin in the settings, except for incognito and Tor apps. Ads that a site serves itself, such as sponsored posts in a feed, are not blocked.
+- **Ad blocking is basic.** System WebView uses a small built-in list, GeckoView uses Mozilla's tracking protection. For GeckoView apps you can add uBlock Origin in the settings, except for incognito apps and apps with Tor or a proxy. Ads that a site serves itself, such as sponsored posts in a feed, are not blocked.
 - **No camera, microphone or location** for websites, so voice and video calls don't work.
 - **Isolation depends on your phone.** On Android 8 to 12 with System WebView, only cookies are separate. On Android 13 or later, or with GeckoView, storage and cache are separate too.
-- **Tor needs GeckoView.** Once you open a Tor app, all GeckoView apps use Tor until Shellify is closed completely. Tor hides your IP address, not who you are on a site where you sign in.
+- **Tor needs GeckoView.** Once you open a Tor app, all GeckoView apps use Tor until Shellify is closed completely. Videos that a site gives as an HLS address (`.m3u8`) without its own player do not play in them. Tor hides your IP address, not who you are on a site where you sign in.
+- **A proxy needs GeckoView**, which can log in to an HTTP proxy, but not to a SOCKS5 proxy. All open GeckoView apps share one connection, so Shellify restarts when you switch between apps with different ones. As with Tor, HLS videos without a player of the site do not play, and sites cannot read text aloud.
 - **Background notifications need GeckoView** and a permanent notification.
+- **Background audio follows the sound of audio and video players**, for one web app at a time. Sounds shorter than 3 seconds, and sound that a page makes without a player, as many games do, are left out. With System WebView it needs version 88 or later.
 - **Clearing data after 3 wrong passwords** is optional, and also removes the lock of that app.
 
 ## Privacy
@@ -102,7 +120,7 @@ Shellify is local-first. No account, no cloud sync, no analytics, no crash repor
 | When | Where |
 |---|---|
 | You open a web app | The website, and whatever it loads |
-| You add a web app | The website, for its name, icon and color; `www.google.com/s2/favicons` as a fallback for the icon (never for Tor apps or `.onion` sites) |
+| You add a web app | The website, for its name, icon and color; `www.google.com/s2/favicons` as a fallback for the icon (never for `.onion` sites or saved apps with Tor or a proxy) |
 | You download the brand icons or pick one | `cdn.jsdelivr.net` |
 | You install GeckoView | `maven.mozilla.org` |
 | You use a GeckoView app: tracker lists and engine settings | `shavar.services.mozilla.com`, `*.cdn.mozilla.net`, `firefox.settings.services.mozilla.com`, `detectportal.firefox.com` |
@@ -110,6 +128,7 @@ Shellify is local-first. No account, no cloud sync, no analytics, no crash repor
 | An ad blocker add-on is in use: its filter lists | Servers of the add-on's project and of the list authors |
 | Translation is on for an app | `translate.googleapis.com` |
 | You use a Tor app | The Tor network |
+| You use an app with a proxy | Your proxy, which connects to the website |
 | You turn on Safe Browsing for GeckoView (off by default) | The Safe Browsing service GeckoView is set up with |
 
 Your data stays on the phone, in a database encrypted with SQLCipher (AES-256).
@@ -309,6 +328,8 @@ Then open `http://localhost:8080/tools.html` as a Shellify web app. Available ta
 | **Cookie Sharing** | Per-category shared-space storage: writes a tagged cookie + localStorage + IndexedDB marker in one app, then verifies another app in the same shared category sees it (renders a **SHARED ✓ / NOT SHARED ✗** verdict) |
 | **Links** | Address changes without a page load (`pushState`, `replaceState`, hash) for Share / Copy link, and samples that Open link must accept or refuse |
 | **User Agent** | `navigator.userAgent`, platform and client hints as the page sees them, in the page, an iframe and a popup |
+| **Leak Check** | Whether the app can reveal the real IP address behind Tor or a proxy: the address websites see, IPv4 and IPv6 alone, WebRTC, and GeckoView's built-in HLS player. Contacts Cloudflare servers, only after a tap |
+| **Audio** | Whether sound goes on with the screen off or another app open: a two-track music player with Media Session actions, a YouTube video and a Web Audio tone, with a timed background test and a log. Contacts YouTube, only after a tap |
 
 ### Code Quality
 
@@ -347,10 +368,10 @@ Two URI schemes are registered for importing app configurations:
 
 | Scheme | Example |
 |---|---|
-| Custom | `shellify://add?url=<base64url-encoded-https-url>&name=<app-name>` |
-| HTTPS | `https://shellify.app/add?url=<base64url-encoded-https-url>&name=<app-name>` |
+| Custom | `shellify://add?url=<base64url-encoded-url>&name=<app-name>` |
+| HTTPS | `https://shellify.app/add?url=<base64url-encoded-url>&name=<app-name>` |
 
-The URL parameter must be **Base64url-encoded** (no padding) and must decode to an `https://` URL: HTTP is rejected.
+The URL parameter must be **Base64url-encoded** (no padding) and must decode to an `https://` or `http://` URL. An `http://` address can only be saved after the user turns on **Allow HTTP** in the form.
 
 A confirmation dialog showing the destination host is displayed before any app is added.
 
@@ -368,10 +389,10 @@ adb shell am start -a android.intent.action.VIEW \
 
 ### Backup format
 
-A `.pwab` file is a ZIP archive that is encrypted as a whole.
+A `.pwab` file is an encrypted ZIP archive.
 
 - **Encryption:** PBKDF2-HMAC-SHA256 (100,000 iterations, random salt) and AES-256-GCM
-- **Contents:** database dump, icons, settings including the hash of the app password, cookies, WebView profiles (Android 13+)
+- **Contents:** database dump, icons, settings including the hash of the app password, cookies and stored data of the websites from both engines
 - **Not included:** the database passphrase, which each device creates itself
 - **Storage:** user-selected folder via Android Storage Access Framework (SAF)
 - **Schedule:** manual, weekly, or monthly via WorkManager
@@ -397,4 +418,4 @@ Texts and images for app stores that read the repository live in [`fastlane/`](f
 
 ### Roadmap
 
-See [`.planning/ROADMAP.md`](.planning/ROADMAP.md) for the full phase breakdown. Active milestone: **v2, Privacy-First Feature Parity**.
+See [`.planning/ROADMAP.md`](.planning/ROADMAP.md) for the list for the next release and the full phase breakdown.

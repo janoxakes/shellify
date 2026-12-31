@@ -1,13 +1,25 @@
 package io.shellify.app.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebAppTest {
 
     private fun app(iconSource: IconSource? = null) =
         WebApp(name = "Test", url = "https://example.com", iconSource = iconSource)
+
+    @Test
+    fun `locked, incognito and Tor apps are private, one with only a proxy is not`() {
+        assertFalse(app().isPrivate)
+        assertFalse(app().copy(customProxy = CustomProxy(ProxyType.HTTP, "10.0.0.1", 8080)).isPrivate)
+        assertTrue(app().copy(lockType = LockType.PASSWORD).isPrivate)
+        assertTrue(app().copy(lockType = LockType.SYSTEM).isPrivate)
+        assertTrue(app().copy(alwaysIncognito = true).isPrivate)
+        assertTrue(app().copy(useTor = true).isPrivate)
+    }
 
     // ── iconPath computed property ────────────────────────────────────────────
 
@@ -83,14 +95,32 @@ class WebAppTest {
 
     @Test
     fun `UserAgentMode DEFAULT has null uaString`() {
-        assertNull(UserAgentMode.DEFAULT.uaString)
+        assertNull(UserAgentMode.DEFAULT.uaString(159))
     }
 
     @Test
     fun `all non-DEFAULT UserAgentModes have non-null uaString`() {
         UserAgentMode.entries.filter { it != UserAgentMode.DEFAULT }.forEach {
-            assert(it.uaString != null) { "${it.name} should have a uaString" }
+            assert(it.uaString(159) != null) { "${it.name} should have a uaString" }
         }
+    }
+
+    @Test
+    fun `Chrome modes name the given version in the reduced form`() {
+        assertEquals(
+            "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Mobile Safari/537.36",
+            UserAgentMode.CHROME_MOBILE.uaString(160),
+        )
+        assertEquals(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
+            UserAgentMode.CHROME_DESKTOP.uaString(160),
+        )
+    }
+
+    @Test
+    fun `every mode is complete without a version`() {
+        UserAgentMode.entries.mapNotNull { it.uaString(null) }.forEach { assertFalse(it, "{" in it) }
+        assertTrue(Regex("""Chrome/\d+\.0\.0\.0""").containsMatchIn(UserAgentMode.CHROME_MOBILE.uaString(null)!!))
     }
 
     @Test

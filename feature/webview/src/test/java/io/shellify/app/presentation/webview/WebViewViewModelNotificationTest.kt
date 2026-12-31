@@ -47,6 +47,9 @@ class WebViewViewModelNotificationTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         coEvery { repository.getById(1L) } returns notAskedApp
+        coEvery { repository.update(any(), any()) } coAnswers {
+            repository.getById(firstArg())?.let(secondArg<(WebApp) -> WebApp>())?.also { repository.save(it) }
+        }
         every { passwordManager.passwordHash } returns MutableStateFlow(null)
         every { passwordManager.wipeOnFailedAttempts } returns MutableStateFlow(false)
     }
@@ -130,7 +133,7 @@ class WebViewViewModelNotificationTest {
     @Test
     fun `onNotificationReceived calls dispatcher`() = runTest {
         val vm = vmWith(grantedApp)
-        coEvery { dispatcher.dispatch(any(), any(), any(), any(), any()) } returns DispatchResult.Posted(42)
+        coEvery { dispatcher.dispatch(any(), any(), any(), any(), any()) } returns DispatchResult.Posted("web:1:x")
 
         vm.onNotificationReceived("Title", "Body", null, null)
         advanceUntilIdle()
@@ -148,6 +151,42 @@ class WebViewViewModelNotificationTest {
 
         val state = vm.permissionDialog.value
         assertTrue("dialog must be shown when dispatch returns NotAsked", state is PermissionDialogState.Shown)
+    }
+
+    @Test
+    fun `onNotificationClosed closes the notification of this app`() = runTest {
+        val vm = vmWith(grantedApp)
+
+        vm.onNotificationClosed("chat")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { dispatcher.close(1L, "chat") }
+    }
+
+    @Test
+    fun `notification waiting for permission is shown once it is granted`() = runTest {
+        val vm = vmWith(notAskedApp)
+        coEvery { dispatcher.dispatch(any(), any(), any(), any(), any()) } returns DispatchResult.Dropped.NotAsked
+        vm.onNotificationReceived("Title", null, null, "chat")
+
+        vm.onNotificationClosed("another")
+        vm.onPermissionDialogResult(true)
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { dispatcher.dispatch(any(), "Title", null, null, "chat") }
+    }
+
+    @Test
+    fun `notification closed while waiting for permission is not shown`() = runTest {
+        val vm = vmWith(notAskedApp)
+        coEvery { dispatcher.dispatch(any(), any(), any(), any(), any()) } returns DispatchResult.Dropped.NotAsked
+        vm.onNotificationReceived("Title", null, null, "chat")
+
+        vm.onNotificationClosed("chat")
+        vm.onPermissionDialogResult(true)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { dispatcher.dispatch(any(), any(), any(), any(), any()) }
     }
 
     @Test

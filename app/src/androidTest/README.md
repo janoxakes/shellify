@@ -18,6 +18,7 @@ androidTest/
   util/
     FakeData.kt   centralised domain-object builders; use these, never construct manually
     LocalTestServer.kt  loopback HTTP server for WebView tests that must not depend on the network
+                        (reach it as 0.0.0.0 where the address must not count as this device, see AllowHttpE2ETest)
     FakeTorNetwork.kt  SOCKS proxy on Tor's port plus a web server, recording which requests bypassed the proxy
 ```
 
@@ -98,6 +99,10 @@ class WebAppDaoTest {
 ### Client certificates (HTTPS server on the device)
 
 `LocalTestServer(TestTls.askingServerSockets(identity)) { … }` serves HTTPS, asks for a client certificate and reports it in `Request.clientCertificate`. `TestTls.createIdentity(name)` makes throwaway keys in the Android Keystore, so no certificate is kept in the repository; call `TestTls.deleteIdentities()` afterwards. The server certificate is self-signed: `WebViewClientCertificateE2ETest` accepts it in a test-only `WebViewClient`, which GeckoView has no counterpart for. Android's certificate chooser needs a person and is replaced by a fake.
+
+### Proxy of an app (runs only by name)
+
+A GeckoView process stays on the first proxy until it ends, so `ProxyRoutingE2ETest` would refuse the GeckoView apps of every later test. It is skipped unless you ask for it: `./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.shellify.app.e2e.ProxyRoutingE2ETest`
 
 ### WebViewActivity E2E (real WebView, real URLs)
 
