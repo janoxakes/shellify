@@ -1,0 +1,98 @@
+name: Upstream Release Sync
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-release-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Merge upstream releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Merge each unpublished upstream release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          git remote add upstream https://github.com/smellouk/shellify.git
+
+          upstream_tags=$(gh api --paginate repos/smellouk/shellify/releases \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -Vu)
+          mapfile -t upstream_tags <<< "${upstream_tags}"
+
+          latest_fork_version=$(git ls-remote --tags origin 'refs/tags/v*' \
+            | awk '$2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+(-custom-http)?$/ { sub(/^refs\/tags\//, "", $2); sub(/-custom-http$/, "", $2); print $2 }' \
+            | sort -Vu \
+            | tail -n 1)
+
+          http_guard="core/domain/src/main/java/io/shellify/app/domain/model/PlainHttp.kt"
+          web_app_model="core/domain/src/main/java/io/shellify/app/domain/model/WebApp.kt"
+
+          for upstream_tag in "${upstream_tags[@]}"; do
+            if [[ -n "${latest_fork_version}" ]]; then
+              newest_version=$(printf '%s\n%s\n' "${latest_fork_version}" "${upstream_tag}" | sort -V | tail -n 1)
+              if [[ "${newest_version}" != "${upstream_tag}" || "${latest_fork_version}" == "${upstream_tag}" ]]; then
+                continue
+              fi
+            fi
+
+            git fetch upstream "refs/tags/${upstream_tag}:refs/tags/${upstream_tag}"
+
+            has_upstream_http_toggle=false
+            if git show "${upstream_tag}:${web_app_model}" 2>/dev/null | grep -Eq 'val allowHttp:[[:space:]]*Boolean'; then
+              has_upstream_http_toggle=true
+              if ! git cat-file -e "${upstream_tag}:${http_guard}" 2>/dev/null; then
+                echo "Upstream adds an HTTP toggle but has no ${http_guard}; refusing to publish without safely restoring its guard."
+                exit 1
+              fi
+            fi
+
+            echo "Merging upstream release ${upstream_tag}"
+            if ! git merge --no-edit "${upstream_tag}"; then
+              conflicts=$(git diff --name-only --diff-filter=U)
+              if [[ "${has_upstream_http_toggle}" == true && "${conflicts}" == "${http_guard}" ]]; then
+                git checkout --theirs -- "${http_guard}"
+                git add "${http_guard}"
+                git commit --no-edit
+              else
+                echo "Merge conflicts need manual resolution:"
+                printf '%s\n' "${conflicts}"
+                exit 1
+              fi
+            fi
+
+            if [[ "${has_upstream_http_toggle}" == true ]]; then
+              git restore --source="${upstream_tag}" --worktree --staged -- "${http_guard}"
+              if ! git diff --cached --quiet -- "${http_guard}"; then
+                git commit -m "fix(core:domain): restore upstream per-app HTTP guard"
+              fi
+            fi
+
+            git tag -a "${upstream_tag}" -m "Shellify ${upstream_tag}"
+            git push origin main
+            git push origin "refs/tags/${upstream_tag}"
+            latest_fork_version="${upstream_tag}"
+          done
